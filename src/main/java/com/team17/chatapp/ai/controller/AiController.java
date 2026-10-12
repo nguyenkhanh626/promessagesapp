@@ -41,6 +41,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Comparator;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.Collectors;
@@ -152,7 +153,7 @@ public class AiController {
 
         if (!aiClientService.isConfigured()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(ApiResponse.error("Gemini chưa được cấu hình. Hãy đặt biến môi trường GEMINI_API_KEY."));
+                    .body(ApiResponse.error("AI chưa được cấu hình. Hãy đặt biến môi trường GROQ_API_KEY hoặc GEMINI_API_KEY."));
         }
 
         String conversationContext = context;
@@ -162,7 +163,7 @@ public class AiController {
                 try {
                     aiClientService.streamChat(request.prompt(), conversationContext, chunk -> {
                         try {
-                            emitter.send(SseEmitter.event().data(chunk));
+                            emitter.send(SseEmitter.event().data(Map.of("text", chunk), MediaType.APPLICATION_JSON));
                         } catch (IOException exception) {
                             throw new UncheckedIOException(exception);
                         }

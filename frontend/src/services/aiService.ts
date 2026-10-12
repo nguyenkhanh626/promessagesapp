@@ -28,7 +28,20 @@ export const aiService = {
   ): Promise<void> {
     await apiClient.postSse('/ai/chat/stream', request, (event, data) => {
       if (event === 'error') throw new Error(data)
-      if (event === 'message') onChunk(data)
+      if (event === 'message') {
+        if (data.startsWith('{')) {
+          try {
+            const parsed = JSON.parse(data) as { text?: string }
+            if (typeof parsed.text === 'string') {
+              onChunk(parsed.text)
+              return
+            }
+          } catch {
+            // Fallback to raw text if not JSON
+          }
+        }
+        onChunk(data)
+      }
     }, signal)
   },
 

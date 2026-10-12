@@ -16,6 +16,16 @@ public class AiConfig {
     @Bean
     public RestClient geminiRestClient(
             @Value("${gemini.base-url}") String baseUrl) {
+        return buildAiRestClient(baseUrl);
+    }
+
+    @Bean
+    public RestClient groqRestClient(
+            @Value("${groq.base-url:https://api.groq.com/openai/v1}") String baseUrl) {
+        return buildAiRestClient(baseUrl);
+    }
+
+    private RestClient buildAiRestClient(String baseUrl) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(5));
         requestFactory.setReadTimeout(Duration.ofSeconds(90));

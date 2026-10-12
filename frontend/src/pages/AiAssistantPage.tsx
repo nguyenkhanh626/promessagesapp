@@ -99,36 +99,38 @@ export function AiAssistantPage() {
   const isHealthy = health?.healthy === true
 
   return (
-    <section className="mx-auto flex h-full min-h-[560px] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[#e1dfdd] bg-white text-[#242424] shadow-sm">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e1dfdd] px-5 py-4">
+    <section className="mx-auto flex h-full min-h-[560px] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[var(--teams-border)] bg-[var(--teams-surface)] text-[var(--teams-text-primary)] shadow-sm">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--teams-border)] bg-[var(--teams-surface)] px-5 py-4">
         <div className="flex items-center gap-3">
-          <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#eeefff] text-[#5b5fc7]">
+          <div className="grid h-11 w-11 place-items-center rounded-xl bg-[var(--teams-brand)]/15 text-[var(--teams-brand)] dark:text-[#9ea2ff]">
             <Sparkles size={22} aria-hidden="true" />
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6264a7]">ProMessages</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--teams-brand)] dark:text-[#9ea2ff]">ProMessages</p>
             <h1 className="mt-1 text-xl font-semibold">Trợ lý AI</h1>
           </div>
         </div>
         <div
           className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium ${
-            isHealthy ? 'bg-[#dff6dd] text-[#0b6a0b]' : 'bg-[#f5f5f5] text-[#616161]'
+            isHealthy
+              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+              : 'bg-[var(--teams-surface-muted)] text-[var(--teams-text-secondary)]'
           }`}
           role="status"
           aria-live="polite"
         >
-          <span className={`h-2 w-2 rounded-full ${isHealthy ? 'bg-[#13a10e]' : 'bg-[#8a8886]'}`} />
+          <span className={`h-2 w-2 rounded-full ${isHealthy ? 'bg-emerald-500' : 'bg-[var(--teams-text-muted)]'}`} />
           {isCheckingHealth
             ? 'Đang kiểm tra AI...'
             : isHealthy
-              ? 'AI Engine Ready (Gemini Connected)'
+              ? `AI Engine Ready (${health?.model || 'Connected'})`
               : health?.status === 'NOT_CONFIGURED'
-                ? 'Gemini chưa được cấu hình'
+                ? 'AI chưa được cấu hình'
                 : 'AI Engine chưa kết nối'}
         </div>
       </header>
 
-      <div className="flex-1 space-y-4 overflow-y-auto bg-[#faf9f8] p-5" aria-live="polite">
+      <div className="flex-1 space-y-4 overflow-y-auto bg-[var(--teams-canvas-bg)] p-5" aria-live="polite">
         {messages.map((message) => (
           <article
             key={message.id}
@@ -136,7 +138,9 @@ export function AiAssistantPage() {
           >
             <div
               className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
-                message.role === 'assistant' ? 'bg-[#eeefff] text-[#5b5fc7]' : 'bg-[#e8def8] text-[#4e3b72]'
+                message.role === 'assistant'
+                  ? 'bg-[var(--teams-brand)]/15 text-[var(--teams-brand)] dark:text-[#9ea2ff]'
+                  : 'bg-[var(--teams-brand)] text-white'
               }`}
             >
               {message.role === 'assistant' ? <Bot size={18} aria-hidden="true" /> : <span className="text-sm font-semibold">B</span>}
@@ -144,27 +148,36 @@ export function AiAssistantPage() {
             <div
               className={`max-w-[min(85%,640px)] rounded-2xl px-4 py-3 text-sm leading-6 ${
                 message.role === 'assistant'
-                  ? 'rounded-tl-sm border border-[#e1dfdd] bg-white'
-                  : 'rounded-tr-sm bg-[#eeefff]'
+                  ? 'rounded-tl-sm border border-[var(--teams-border)] bg-[var(--teams-surface)] text-[var(--teams-text-primary)]'
+                  : 'rounded-tr-sm bg-[var(--teams-brand)] text-white'
               }`}
             >
               <p className="whitespace-pre-wrap">{message.text}</p>
               {message.tokensUsed != null && (
-                <p className="mt-1 text-right text-[11px] text-[#8a8886]">{message.tokensUsed} tokens</p>
+                <p
+                  className={`mt-1 text-right text-[11px] ${
+                    message.role === 'user' ? 'text-white/75' : 'text-[var(--teams-text-muted)]'
+                  }`}
+                >
+                  {message.tokensUsed} tokens
+                </p>
               )}
             </div>
           </article>
         ))}
         {isSending && (
-          <div className="flex items-center gap-3 text-sm text-[#616161]" role="status">
-            <LoaderCircle size={18} className="animate-spin text-[#5b5fc7]" aria-hidden="true" />
+          <div className="flex items-center gap-3 text-sm text-[var(--teams-text-secondary)]" role="status">
+            <LoaderCircle size={18} className="animate-spin text-[var(--teams-brand)]" aria-hidden="true" />
             AI đang soạn câu trả lời...
           </div>
         )}
       </div>
 
       {(error || (health && !health.healthy)) && (
-        <div className="flex items-start gap-2 border-t border-[#e1dfdd] bg-[#fff4ce] px-5 py-3 text-sm text-[#614700]" role="status">
+        <div
+          className="flex items-start gap-2 border-t border-[var(--teams-border)] bg-amber-500/15 px-5 py-3 text-sm text-amber-800 dark:text-amber-300"
+          role="status"
+        >
           <CircleAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>{error || health?.message}</span>
           <button type="button" onClick={() => void checkHealth()} className="ml-auto shrink-0 font-semibold underline">
@@ -173,7 +186,7 @@ export function AiAssistantPage() {
         </div>
       )}
 
-      <form onSubmit={handleSendPrompt} className="flex items-end gap-3 border-t border-[#e1dfdd] bg-white p-4">
+      <form onSubmit={handleSendPrompt} className="flex items-end gap-3 border-t border-[var(--teams-border)] bg-[var(--teams-surface)] p-4">
         <label className="sr-only" htmlFor="ai-prompt">Câu hỏi cho trợ lý AI</label>
         <textarea
           id="ai-prompt"
@@ -188,12 +201,12 @@ export function AiAssistantPage() {
           maxLength={4000}
           rows={2}
           placeholder="Nhập câu hỏi cho trợ lý AI..."
-          className="min-h-12 flex-1 resize-none rounded-lg border border-[#d1d1d1] px-4 py-3 text-sm outline-none transition focus:border-[#5b5fc7] focus:ring-2 focus:ring-[#5b5fc7]/20"
+          className="min-h-12 flex-1 resize-none rounded-lg border border-[var(--teams-border-strong)] bg-[var(--teams-input-bg)] px-4 py-3 text-sm text-[var(--teams-text-primary)] placeholder:text-[var(--teams-text-muted)] outline-none transition focus:border-[var(--teams-brand)] focus:ring-2 focus:ring-[var(--teams-brand)]/20"
         />
         <button
           type="submit"
           disabled={!prompt.trim() || isSending}
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[#5b5fc7] text-white transition hover:bg-[#464775] disabled:cursor-not-allowed disabled:opacity-50"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--teams-brand)] text-white transition hover:bg-[var(--teams-brand-hover)] disabled:cursor-not-allowed disabled:opacity-50"
           aria-label="Gửi câu hỏi"
         >
           <Send size={18} aria-hidden="true" />
