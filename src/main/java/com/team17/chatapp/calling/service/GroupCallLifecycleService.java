@@ -28,14 +28,19 @@ public class GroupCallLifecycleService {
     @Autowired(required = false)
     private CallService callService;
 
+    @Autowired(required = false)
+    private CallLogMessageService callLogMessageService;
+
     /**
-     * Lưu và phát tin nhắn hệ thống "Cuộc gọi nhóm đã kết thúc." khi thành viên cuối cùng rời phòng.
+     * Lưu và phát thẻ kết thúc cuộc gọi nhóm vào box chat khi thành viên cuối cùng rời phòng.
      */
     @Transactional
     public void notifyGroupCallEnded(String roomId, String lastUserId) {
         if (roomId == null || roomId.isBlank()) return;
-        if (callService != null) {
-            callService.recordGroupCallLeave(roomId, lastUserId, true);
+        var endedSession = callService != null ? callService.recordGroupCallLeave(roomId, lastUserId, true) : null;
+        if (endedSession != null && callLogMessageService != null) {
+            callLogMessageService.publishCallLog(endedSession);
+            return;
         }
         try {
             UUID conversationId = UUID.fromString(roomId);

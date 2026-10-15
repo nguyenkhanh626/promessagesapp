@@ -9,6 +9,7 @@ import com.team17.chatapp.calling.repository.CallParticipantRepository;
 import com.team17.chatapp.calling.repository.CallSessionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,9 @@ public class CallService {
 
     private final CallSessionRepository callSessionRepository;
     private final CallParticipantRepository callParticipantRepository;
+
+    @Autowired(required = false)
+    private CallLogMessageService callLogMessageService;
 
     private static final List<CallStatus> ACTIVE_CALL_STATUSES = List.of(CallStatus.RINGING, CallStatus.CONNECTED);
 
@@ -131,6 +135,7 @@ public class CallService {
         if (optionalSession.isEmpty()) return null;
 
         CallSession session = optionalSession.get();
+        boolean wasActive = ACTIVE_CALL_STATUSES.contains(session.getStatus());
         session.setStatus(CallStatus.REJECTED);
         LocalDateTime now = LocalDateTime.now();
         session.setEndedAt(now);
@@ -138,7 +143,11 @@ public class CallService {
         closeParticipants(session.getId(), now);
 
         log.info("🚫 [CallService] Cuộc gọi room '{}' đã bị từ chối", roomId);
-        return callSessionRepository.save(session);
+        CallSession saved = callSessionRepository.save(session);
+        if (wasActive && callLogMessageService != null && !Boolean.TRUE.equals(saved.getIsGroup())) {
+            callLogMessageService.publishCallLog(saved);
+        }
+        return saved;
     }
 
     /**
@@ -150,6 +159,7 @@ public class CallService {
         if (optionalSession.isEmpty()) return null;
 
         CallSession session = optionalSession.get();
+        boolean wasActive = ACTIVE_CALL_STATUSES.contains(session.getStatus());
         session.setStatus(CallStatus.CANCELLED);
         LocalDateTime now = LocalDateTime.now();
         session.setEndedAt(now);
@@ -157,7 +167,11 @@ public class CallService {
         closeParticipants(session.getId(), now);
 
         log.info("🛑 [CallService] Người gọi đã hủy cuộc gọi room '{}'", roomId);
-        return callSessionRepository.save(session);
+        CallSession saved = callSessionRepository.save(session);
+        if (wasActive && callLogMessageService != null && !Boolean.TRUE.equals(saved.getIsGroup())) {
+            callLogMessageService.publishCallLog(saved);
+        }
+        return saved;
     }
 
     /**
@@ -169,6 +183,7 @@ public class CallService {
         if (optionalSession.isEmpty()) return null;
 
         CallSession session = optionalSession.get();
+        boolean wasActive = ACTIVE_CALL_STATUSES.contains(session.getStatus());
         session.setStatus(CallStatus.MISSED);
         LocalDateTime now = LocalDateTime.now();
         session.setEndedAt(now);
@@ -176,7 +191,11 @@ public class CallService {
         closeParticipants(session.getId(), now);
 
         log.info("⌛ [CallService] Cuộc gọi room '{}' đã bị timeout (MISSED)", roomId);
-        return callSessionRepository.save(session);
+        CallSession saved = callSessionRepository.save(session);
+        if (wasActive && callLogMessageService != null && !Boolean.TRUE.equals(saved.getIsGroup())) {
+            callLogMessageService.publishCallLog(saved);
+        }
+        return saved;
     }
 
     /**
@@ -188,6 +207,7 @@ public class CallService {
         if (optionalSession.isEmpty()) return null;
 
         CallSession session = optionalSession.get();
+        boolean wasActive = ACTIVE_CALL_STATUSES.contains(session.getStatus());
         session.setStatus(CallStatus.BUSY);
         LocalDateTime now = LocalDateTime.now();
         session.setEndedAt(now);
@@ -195,7 +215,11 @@ public class CallService {
         closeParticipants(session.getId(), now);
 
         log.info("📴 [CallService] Người nhận trong room '{}' đang bận (BUSY)", roomId);
-        return callSessionRepository.save(session);
+        CallSession saved = callSessionRepository.save(session);
+        if (wasActive && callLogMessageService != null && !Boolean.TRUE.equals(saved.getIsGroup())) {
+            callLogMessageService.publishCallLog(saved);
+        }
+        return saved;
     }
 
     /**
@@ -206,11 +230,16 @@ public class CallService {
         Optional<CallSession> optionalSession = callSessionRepository.findByRoomId(roomId);
         if (optionalSession.isEmpty()) return null;
 
-        CallSession saved = closeActiveSession(optionalSession.get(), LocalDateTime.now());
+        CallSession existing = optionalSession.get();
+        boolean wasActive = ACTIVE_CALL_STATUSES.contains(existing.getStatus());
+        CallSession saved = closeActiveSession(existing, LocalDateTime.now());
 
         log.info("⏹️ [CallService] Cuộc gọi '{}' (Room: '{}') đã kết thúc. Tổng thời lượng: {} giây",
                 saved.getId(), roomId, saved.getDurationSeconds());
 
+        if (wasActive && callLogMessageService != null && !Boolean.TRUE.equals(saved.getIsGroup())) {
+            callLogMessageService.publishCallLog(saved);
+        }
         return saved;
     }
 
@@ -260,7 +289,11 @@ public class CallService {
             if (Boolean.TRUE.equals(session.getIsGroup())) {
                 continue;
             }
-            closedSessions.add(closeActiveSession(session, now));
+            CallSession closed = closeActiveSession(session, now);
+            closedSessions.add(closed);
+            if (callLogMessageService != null) {
+                callLogMessageService.publishCallLog(closed);
+            }
         }
 
         if (!closedSessions.isEmpty()) {
