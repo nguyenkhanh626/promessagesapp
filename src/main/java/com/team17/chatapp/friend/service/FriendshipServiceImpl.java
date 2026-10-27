@@ -14,6 +14,8 @@ import com.team17.chatapp.friend.dto.UserLookupDto;
 import com.team17.chatapp.friend.entity.Friendship;
 import com.team17.chatapp.friend.entity.FriendshipStatus;
 import com.team17.chatapp.friend.repository.FriendshipRepository;
+import com.team17.chatapp.notification.entity.NotificationType;
+import com.team17.chatapp.notification.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +47,9 @@ public class FriendshipServiceImpl implements FriendshipService {
 
     @Autowired(required = false)
     private SimpMessagingTemplate messagingTemplate;
+
+    @Autowired(required = false)
+    private NotificationService notificationService;
 
     @Override
     @Transactional
@@ -205,6 +210,18 @@ public class FriendshipServiceImpl implements FriendshipService {
             Friendship accepted = friendshipRepository.save(existing);
             notifyFriendEvent(target.getEmail(), "REQUEST_ACCEPTED", accepted.getId(), requester);
             notifyFriendEvent(requester.getEmail(), "REQUEST_ACCEPTED", accepted.getId(), target);
+            if (notificationService != null) {
+                notificationService.markFriendRequestHandled(accepted.getId(), "ACCEPTED");
+                notificationService.createAndPush(
+                        target.getId(),
+                        requester,
+                        NotificationType.FRIEND_ACCEPTED,
+                        requester.getDisplayName() + " đã trở thành bạn bè của bạn",
+                        "Hai bạn đã kết nối với nhau.",
+                        accepted.getId(),
+                        null
+                );
+            }
             return toFriendRequestDto(accepted, target, requester);
         }
 
@@ -217,6 +234,17 @@ public class FriendshipServiceImpl implements FriendshipService {
         Friendship saved = friendshipRepository.save(friendship);
 
         notifyFriendEvent(target.getEmail(), "REQUEST_RECEIVED", saved.getId(), requester);
+        if (notificationService != null) {
+            notificationService.createAndPush(
+                    target.getId(),
+                    requester,
+                    NotificationType.FRIEND_REQUEST,
+                    requester.getDisplayName() + " đã gửi lời mời kết bạn",
+                    cleanNote,
+                    saved.getId(),
+                    null
+            );
+        }
         log.info("Đã gửi lời mời kết bạn từ {} tới {}", requester.getEmail(), target.getEmail());
 
         return toFriendRequestDto(saved, requester, target);
@@ -241,6 +269,18 @@ public class FriendshipServiceImpl implements FriendshipService {
         if (requester != null && addressee != null) {
             notifyFriendEvent(requester.getEmail(), "REQUEST_ACCEPTED", saved.getId(), addressee);
             notifyFriendEvent(addressee.getEmail(), "REQUEST_ACCEPTED", saved.getId(), requester);
+            if (notificationService != null) {
+                notificationService.markFriendRequestHandled(saved.getId(), "ACCEPTED");
+                notificationService.createAndPush(
+                        requester.getId(),
+                        addressee,
+                        NotificationType.FRIEND_ACCEPTED,
+                        addressee.getDisplayName() + " đã chấp nhận lời mời kết bạn",
+                        "Hai bạn đã có thể nhắn tin và gọi điện với nhau.",
+                        saved.getId(),
+                        null
+                );
+            }
         }
 
         log.info("Người dùng {} đã chấp nhận lời mời kết bạn {}", currentUserId, requestId);
@@ -263,6 +303,10 @@ public class FriendshipServiceImpl implements FriendshipService {
 
         friendshipRepository.delete(friendship);
 
+        if (notificationService != null) {
+            notificationService.markFriendRequestHandled(requestId, "DECLINED");
+        }
+
         User actor = userRepository.findById(currentUserId).orElse(null);
         userRepository.findById(otherUserId).ifPresent(other ->
                 notifyFriendEvent(other.getEmail(), "REQUEST_REMOVED", requestId, actor)
@@ -282,6 +326,17 @@ public class FriendshipServiceImpl implements FriendshipService {
         userRepository.findById(friendUserId).ifPresent(friend ->
                 notifyFriendEvent(friend.getEmail(), "UNFRIENDED", fid, actor)
         );
+        if (notificationService != null && actor != null) {
+            notificationService.createAndPush(
+                    friendUserId,
+                    actor,
+                    NotificationType.FRIEND_REMOVED,
+                    actor.getDisplayName() + " đã hủy kết bạn với bạn",
+                    "Hai bạn không còn là bạn bè của nhau.",
+                    fid,
+                    null
+            );
+        }
     }
 
     @Override

@@ -32,6 +32,8 @@ import com.team17.chatapp.chat.repository.MessageReactionRepository;
 import com.team17.chatapp.chat.repository.MessageRepository;
 import com.team17.chatapp.exception.AppException;
 import com.team17.chatapp.friend.service.FriendshipService;
+import com.team17.chatapp.notification.entity.NotificationType;
+import com.team17.chatapp.notification.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +51,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -71,6 +74,9 @@ public class ChatServiceImpl implements ChatService {
 
     @Autowired(required = false)
     private FriendshipService friendshipService;
+
+    @Autowired(required = false)
+    private NotificationService notificationService;
 
     private UserDto toUserDtoWithPresence(User u) {
         if (u == null) return null;
@@ -1008,9 +1014,76 @@ public class ChatServiceImpl implements ChatService {
         String senderName = sender != null ? sender.getDisplayName() : "Tôi";
         String senderAvatar = sender != null ? sender.getAvatarUrl() : null;
 
+        notifyMentionedMembers(conversation, savedMessage, sender);
+
         log.info("Lưu tin nhắn mới trong hội thoại {}: sender={}, type={}", conversationId, senderId, type);
 
         return MessageDto.from(savedMessage, senderName, senderAvatar, null, replyPreview, List.of());
+    }
+
+    private void notifyMentionedMembers(Conversation conversation, Message savedMessage, User sender) {
+        if (notificationService == null || savedMessage == null || sender == null) {
+            return;
+        }
+        if (savedMessage.getMessageType() != MessageType.TEXT) {
+            return;
+        }
+        String content = savedMessage.getContent();
+        if (content == null || !content.contains("@")
+                || content.startsWith("GROUP_CALL_INVITE:")
+                || content.startsWith("CALL_LOG|")) {
+            return;
+        }
+
+        String lowerContent = content.toLowerCase(Locale.ROOT);
+        boolean mentionAll = conversation.getType() == ConversationType.GROUP
+                && (lowerContent.contains("@everyone") || lowerContent.contains("@all"));
+
+        List<ConversationMember> members = conversationMemberRepository.findByConversationId(conversation.getId());
+        if (members == null || members.isEmpty()) {
+            return;
+        }
+
+        List<UUID> otherUserIds = members.stream()
+                .map(ConversationMember::getUserId)
+                .filter(id -> !id.equals(sender.getId()))
+                .distinct()
+                .collect(Collectors.toList());
+        if (otherUserIds.isEmpty()) {
+            return;
+        }
+
+        String convTitle = conversation.getType() == ConversationType.GROUP && conversation.getName() != null
+                ? "trong nhóm " + conversation.getName()
+                : "trong cuộc trò chuyện";
+        String snippet = content.length() > 160 ? content.substring(0, 157) + "..." : content;
+
+        for (User target : userRepository.findAllById(otherUserIds)) {
+            boolean isMentioned = mentionAll;
+            if (!isMentioned && target.getDisplayName() != null && !target.getDisplayName().isBlank()) {
+                String tagByName = "@" + target.getDisplayName().trim().toLowerCase(Locale.ROOT);
+                if (lowerContent.contains(tagByName)) {
+                    isMentioned = true;
+                }
+            }
+            if (!isMentioned && target.getUsername() != null && !target.getUsername().isBlank()) {
+                String tagByUsername = "@" + target.getUsername().trim().toLowerCase(Locale.ROOT);
+                if (lowerContent.contains(tagByUsername)) {
+                    isMentioned = true;
+                }
+            }
+            if (isMentioned) {
+                notificationService.createAndPush(
+                        target.getId(),
+                        sender,
+                        NotificationType.MENTION,
+                        sender.getDisplayName() + " đã nhắc đến bạn " + convTitle,
+                        snippet,
+                        conversation.getId(),
+                        savedMessage.getId()
+                );
+            }
+        }
     }
 
     @Override
