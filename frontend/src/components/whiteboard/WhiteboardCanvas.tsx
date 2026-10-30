@@ -114,9 +114,10 @@ function drawShape(context: CanvasRenderingContext2D, shape: WhiteboardShape) {
 
 function pointFromEvent(
   event: { clientX: number; clientY: number; currentTarget: HTMLCanvasElement },
-  viewport: Viewport
+  viewport: Viewport,
+  cachedBounds?: DOMRect | null
 ): WhiteboardPoint {
-  const bounds = event.currentTarget.getBoundingClientRect()
+  const bounds = cachedBounds ?? event.currentTarget.getBoundingClientRect()
   return {
     x: (event.clientX - bounds.left - viewport.x) / viewport.scale,
     y: (event.clientY - bounds.top - viewport.y) / viewport.scale,
@@ -194,6 +195,9 @@ export function WhiteboardCanvas({
   onLocalEvent, onPreviewShape, onCursorMove, authorId, authorName, onCanvasReady,
 }: WhiteboardCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const staticCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const boundsRef = useRef<DOMRect | null>(null)
+  const rafIdRef = useRef<number | null>(null)
   const previewRef = useRef<WhiteboardShape | null>(null)
   const cursorRef = useRef<{ point: WhiteboardPoint; size: number } | null>(null)
   const dragRef = useRef<DragState | null>(null)
@@ -210,20 +214,59 @@ export function WhiteboardCanvas({
     viewportRef.current = viewport
   }, [viewport])
 
-  const redraw = useCallback(() => {
+  const paintStaticLayer = useCallback(() => {
     const canvas = canvasRef.current
-    const context = canvas?.getContext('2d')
-    if (!canvas || !context) return
-    const bounds = canvas.getBoundingClientRect()
+    if (!canvas) return
+    const bounds = boundsRef.current ?? canvas.getBoundingClientRect()
+    boundsRef.current = bounds
     const pixelRatio = window.devicePixelRatio || 1
     const pixelWidth = Math.round(bounds.width * pixelRatio)
     const pixelHeight = Math.round(bounds.height * pixelRatio)
+    if (pixelWidth <= 0 || pixelHeight <= 0) return
+
     if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
       canvas.width = pixelWidth
       canvas.height = pixelHeight
     }
-    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+
+    if (!staticCanvasRef.current) {
+      staticCanvasRef.current = document.createElement('canvas')
+    }
+    const staticCanvas = staticCanvasRef.current
+    if (staticCanvas.width !== pixelWidth || staticCanvas.height !== pixelHeight) {
+      staticCanvas.width = pixelWidth
+      staticCanvas.height = pixelHeight
+    }
+
+    const staticCtx = staticCanvas.getContext('2d')
+    if (!staticCtx) return
+    staticCtx.setTransform(1, 0, 0, 1, 0, 0)
+    staticCtx.clearRect(0, 0, pixelWidth, pixelHeight)
+    staticCtx.setTransform(
+      pixelRatio * viewport.scale,
+      0,
+      0,
+      pixelRatio * viewport.scale,
+      pixelRatio * viewport.x,
+      pixelRatio * viewport.y
+    )
+    shapes.forEach((shape) => drawShape(staticCtx, shape))
+  }, [shapes, viewport])
+
+  const redraw = useCallback(() => {
+    const canvas = canvasRef.current
+    const context = canvas?.getContext('2d')
+    if (!canvas || !context) return
+    if (canvas.width === 0 || canvas.height === 0) {
+      paintStaticLayer()
+    }
+    const pixelRatio = window.devicePixelRatio || 1
+    context.setTransform(1, 0, 0, 1, 0, 0)
     context.clearRect(0, 0, canvas.width, canvas.height)
+    if (staticCanvasRef.current && staticCanvasRef.current.width > 0 && staticCanvasRef.current.height > 0) {
+      context.drawImage(staticCanvasRef.current, 0, 0)
+    }
+
     context.setTransform(
       pixelRatio * viewport.scale,
       0,
@@ -232,7 +275,7 @@ export function WhiteboardCanvas({
       pixelRatio * viewport.x,
       pixelRatio * viewport.y
     )
-    shapes.forEach((shape) => drawShape(context, shape))
+
     const preview = previewRef.current
     if (preview && !shapes.some((shape) => shape.id === preview.id)) {
       drawShape(context, preview)
@@ -263,20 +306,46 @@ export function WhiteboardCanvas({
       context.lineWidth = 1.5
       context.stroke()
     }
-  }, [shapes, tool, viewport, selectedShapeId])
+  }, [shapes, tool, viewport, selectedShapeId, paintStaticLayer])
+
+  const scheduleRedraw = useCallback(() => {
+    if (rafIdRef.current !== null) return
+    rafIdRef.current = requestAnimationFrame(() => {
+      rafIdRef.current = null
+      redraw()
+    })
+  }, [redraw])
+
+  useEffect(() => {
+    paintStaticLayer()
+    redraw()
+  }, [paintStaticLayer, redraw])
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     onCanvasReady(canvas)
-    const observer = new ResizeObserver(redraw)
+    const updateBounds = () => {
+      boundsRef.current = canvas.getBoundingClientRect()
+      paintStaticLayer()
+      redraw()
+    }
+    const observer = new ResizeObserver(updateBounds)
     observer.observe(canvas)
-    redraw()
+    window.addEventListener('resize', updateBounds)
+    window.addEventListener('scroll', updateBounds, true)
+    updateBounds()
     return () => {
       observer.disconnect()
+      window.removeEventListener('resize', updateBounds)
+      window.removeEventListener('scroll', updateBounds, true)
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current)
+        rafIdRef.current = null
+      }
       onCanvasReady(null)
     }
-  }, [onCanvasReady, redraw])
+  }, [onCanvasReady, paintStaticLayer, redraw])
 
   const emitErase = (point: WhiteboardPoint) => {
     onLocalEvent({ action: 'ERASE', point, eraserSize: eraseSize })
@@ -284,7 +353,8 @@ export function WhiteboardCanvas({
 
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0) return
-    const point = pointFromEvent(event, viewportRef.current)
+    boundsRef.current = event.currentTarget.getBoundingClientRect()
+    const point = pointFromEvent(event, viewportRef.current, boundsRef.current)
     if (tool === 'PAN') {
       event.currentTarget.setPointerCapture(event.pointerId)
       dragRef.current = {
@@ -357,7 +427,7 @@ export function WhiteboardCanvas({
   }
 
   const handlePointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
-    const point = pointFromEvent(event, viewportRef.current)
+    const point = pointFromEvent(event, viewportRef.current, boundsRef.current)
     onCursorMove(point)
     if (dragRef.current?.kind === 'PAN') {
       const startViewport = dragRef.current.viewport
@@ -375,7 +445,7 @@ export function WhiteboardCanvas({
       const movedShape = translateShape(dragRef.current.shape, deltaX, deltaY)
       previewRef.current = movedShape
       onPreviewShape(movedShape)
-      redraw()
+      scheduleRedraw()
       return
     }
     if (movingTextRef.current) {
@@ -385,12 +455,19 @@ export function WhiteboardCanvas({
     if (tool === 'ERASER') {
       cursorRef.current = { point, size: eraseSize }
       if (event.buttons !== 0) emitErase(point)
-      redraw()
+      scheduleRedraw()
       return
     }
     if (!previewRef.current) return
     if (tool === 'PENCIL') {
-      previewRef.current.points.push(point)
+      const pts = previewRef.current.points
+      const last = pts[pts.length - 1]
+      if (last) {
+        const dx = point.x - last.x
+        const dy = point.y - last.y
+        if (dx * dx + dy * dy < 4) return
+      }
+      pts.push(point)
     } else {
       const end = event.shiftKey && (tool === 'RECTANGLE' || tool === 'ELLIPSE')
         ? constrainShape(previewRef.current.points[0], point)
@@ -398,7 +475,7 @@ export function WhiteboardCanvas({
       previewRef.current.points = [previewRef.current.points[0], end]
     }
     onPreviewShape({ ...previewRef.current, points: [...previewRef.current.points] })
-    redraw()
+    scheduleRedraw()
   }
 
   const finishStroke = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -424,7 +501,7 @@ export function WhiteboardCanvas({
     }
     const shape = previewRef.current
     if (!shape) return
-    const point = pointFromEvent(event, viewportRef.current)
+    const point = pointFromEvent(event, viewportRef.current, boundsRef.current)
     if (tool === 'PENCIL') shape.points.push(point)
     else {
       const end = event.shiftKey && (tool === 'RECTANGLE' || tool === 'ELLIPSE')
@@ -545,10 +622,10 @@ export function WhiteboardCanvas({
         onPointerCancel={cancelStroke}
         onDoubleClick={handleDoubleClick}
       />
-      <div className="absolute bottom-3 right-3 z-30 flex items-center gap-1 rounded-lg border border-[#d1d1d1] bg-white/95 p-1 shadow-sm">
-        <button type="button" onClick={() => setZoom(viewport.scale / 1.2)} className="h-8 w-8 rounded hover:bg-[#f3f2f1]" title="Thu nhỏ" aria-label="Thu nhỏ bảng vẽ">−</button>
-        <button type="button" onClick={resetView} className="h-8 min-w-14 rounded px-2 text-xs font-medium hover:bg-[#f3f2f1]" title="Đặt lại tỷ lệ" aria-label="Đặt lại tỷ lệ bảng vẽ">{Math.round(viewport.scale * 100)}%</button>
-        <button type="button" onClick={() => setZoom(viewport.scale * 1.2)} className="h-8 w-8 rounded hover:bg-[#f3f2f1]" title="Phóng lớn" aria-label="Phóng lớn bảng vẽ">+</button>
+      <div className="absolute bottom-3 right-3 z-30 flex items-center gap-1 rounded-lg border border-[var(--teams-border)] bg-[var(--teams-surface)] p-1 text-[var(--teams-text-primary)] shadow-md">
+        <button type="button" onClick={() => setZoom(viewport.scale / 1.2)} className="h-7 w-7 rounded hover:bg-[var(--teams-surface-hover)]" title="Thu nhỏ" aria-label="Thu nhỏ bảng vẽ">−</button>
+        <button type="button" onClick={resetView} className="h-7 min-w-12 rounded px-1.5 text-xs font-medium hover:bg-[var(--teams-surface-hover)]" title="Đặt lại tỷ lệ" aria-label="Đặt lại tỷ lệ bảng vẽ">{Math.round(viewport.scale * 100)}%</button>
+        <button type="button" onClick={() => setZoom(viewport.scale * 1.2)} className="h-7 w-7 rounded hover:bg-[var(--teams-surface-hover)]" title="Phóng lớn" aria-label="Phóng lớn bảng vẽ">+</button>
       </div>
       {textDraft && (
         <div

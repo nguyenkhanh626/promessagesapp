@@ -18,16 +18,27 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
 
 import java.security.Principal;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Controller
 @RequiredArgsConstructor
 public class WhiteboardWebSocketController {
 
+    private static final long MEMBER_CACHE_TTL_MS = 30_000L;
+
+    private record CachedMember(UUID userId, String displayName, long expiresAt) {
+        boolean isExpired(long now) {
+            return now >= expiresAt;
+        }
+    }
+
     private final WhiteboardService whiteboardService;
     private final UserRepository userRepository;
     private final SimpMessagingTemplate messagingTemplate;
+    private final Map<String, CachedMember> memberCache = new ConcurrentHashMap<>();
 
     @MessageMapping("/whiteboard/{sessionId}/draw")
     public void handleDrawing(
@@ -59,6 +70,29 @@ public class WhiteboardWebSocketController {
         messagingTemplate.convertAndSend("/topic/whiteboard/" + sessionId, trustedEvent);
     }
 
+    @MessageMapping("/whiteboard/{sessionId}/preview")
+    public void handlePreview(
+            @DestinationVariable UUID sessionId,
+            @Payload WhiteboardEvent event,
+            Principal principal) {
+        CachedMember member = resolveSessionMemberCached(sessionId, principal);
+        if (event == null || event.action() != WhiteboardEvent.Action.DRAW
+                || event.shape() == null || !event.shape().isValid()) {
+            return;
+        }
+        var shape = event.shape();
+        WhiteboardEvent trustedEvent = new WhiteboardEvent(
+                WhiteboardEvent.Action.DRAW,
+                new WhiteboardShapeDto(
+                        shape.id(), shape.type(), shape.points(), shape.strokeColor(), shape.strokeWidth(),
+                        member.userId(), member.displayName(), shape.text(), shape.fontSize(), shape.fillColor()),
+                null,
+                null,
+                null,
+                null);
+        messagingTemplate.convertAndSend("/topic/whiteboard/" + sessionId, trustedEvent);
+    }
+
     @MessageMapping("/whiteboard/{sessionId}/clear")
     public void handleClear(@DestinationVariable UUID sessionId, Principal principal) {
         User user = getAuthenticatedUser(principal);
@@ -74,19 +108,32 @@ public class WhiteboardWebSocketController {
             @DestinationVariable UUID sessionId,
             @Payload WhiteboardCursorDto cursor,
             Principal principal) {
+        CachedMember member = resolveSessionMemberCached(sessionId, principal);
+        if (cursor == null || cursor.point() == null || !cursor.point().isValid()) {
+            throw new AppException("Vị trí con trỏ không hợp lệ", HttpStatus.BAD_REQUEST);
+        }
+        String color = String.format("#%06X", (member.userId().hashCode() & 0xFFFFFF));
+        messagingTemplate.convertAndSend(
+                "/topic/whiteboard/" + sessionId + "/cursors",
+                new WhiteboardCursorDto(member.userId(), cursor.point(), member.displayName(), color));
+    }
+
+    private CachedMember resolveSessionMemberCached(UUID sessionId, Principal principal) {
         if (principal == null || principal.getName() == null) {
-            throw new AppException("Cần đăng nhập để chia sẻ con trỏ", HttpStatus.UNAUTHORIZED);
+            throw new AppException("Cần đăng nhập để vẽ trên bảng", HttpStatus.UNAUTHORIZED);
+        }
+        String cacheKey = principal.getName() + ":" + sessionId;
+        long now = System.currentTimeMillis();
+        CachedMember cached = memberCache.get(cacheKey);
+        if (cached != null && !cached.isExpired(now)) {
+            return cached;
         }
         User user = userRepository.findByEmail(principal.getName())
                 .orElseThrow(() -> new AppException("Người dùng không tồn tại", HttpStatus.UNAUTHORIZED));
         whiteboardService.requireSessionMember(sessionId, user.getId());
-        if (cursor == null || cursor.point() == null || !cursor.point().isValid()) {
-            throw new AppException("Vị trí con trỏ không hợp lệ", HttpStatus.BAD_REQUEST);
-        }
-        String color = String.format("#%06X", (user.getId().hashCode() & 0xFFFFFF));
-        messagingTemplate.convertAndSend(
-                "/topic/whiteboard/" + sessionId + "/cursors",
-                new WhiteboardCursorDto(user.getId(), cursor.point(), user.getDisplayName(), color));
+        CachedMember fresh = new CachedMember(user.getId(), user.getDisplayName(), now + MEMBER_CACHE_TTL_MS);
+        memberCache.put(cacheKey, fresh);
+        return fresh;
     }
 
     private void validateEvent(WhiteboardEvent event) {

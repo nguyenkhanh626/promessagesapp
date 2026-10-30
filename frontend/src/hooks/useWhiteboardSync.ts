@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getWebSocketUrl } from '../config/runtimeConfig'
-import type { WhiteboardCursor, WhiteboardEvent, WhiteboardPoint } from '../types/whiteboard'
+import type { WhiteboardCursor, WhiteboardEvent, WhiteboardPoint, WhiteboardShape } from '../types/whiteboard'
 
 type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error'
 
@@ -25,8 +25,10 @@ export function useWhiteboardSync(
   const stompConnectedRef = useRef(false)
   const callbackRef = useRef(onRemoteEvent)
   const sendEventTimerRef = useRef<number | null>(null)
+  const sendPreviewTimerRef = useRef<number | null>(null)
   const sendCursorTimerRef = useRef<number | null>(null)
   const pendingEventsRef = useRef<WhiteboardEvent[]>([])
+  const pendingPreviewRef = useRef<WhiteboardShape | null>(null)
   const pendingCursorRef = useRef<WhiteboardPoint | null>(null)
 
   useEffect(() => {
@@ -158,10 +160,13 @@ export function useWhiteboardSync(
       if (retryTimer !== null) window.clearTimeout(retryTimer)
       window.clearInterval(cursorExpiryTimer)
       if (sendEventTimerRef.current !== null) window.clearTimeout(sendEventTimerRef.current)
+      if (sendPreviewTimerRef.current !== null) window.clearTimeout(sendPreviewTimerRef.current)
       if (sendCursorTimerRef.current !== null) window.clearTimeout(sendCursorTimerRef.current)
       sendEventTimerRef.current = null
+      sendPreviewTimerRef.current = null
       sendCursorTimerRef.current = null
       pendingEventsRef.current = []
+      pendingPreviewRef.current = null
       pendingCursorRef.current = null
       stompConnectedRef.current = false
       if (socket?.readyState === WebSocket.OPEN) {
@@ -191,8 +196,21 @@ export function useWhiteboardSync(
     sendEventTimerRef.current = window.setTimeout(() => {
       sendEventTimerRef.current = null
       flushPendingEvents()
-    }, 35)
+    }, 16)
   }, [flushPendingEvents])
+
+  const sendPreview = useCallback((shape: WhiteboardShape) => {
+    pendingPreviewRef.current = shape
+    if (sendPreviewTimerRef.current !== null) return
+    sendPreviewTimerRef.current = window.setTimeout(() => {
+      sendPreviewTimerRef.current = null
+      const previewShape = pendingPreviewRef.current
+      pendingPreviewRef.current = null
+      if (previewShape && sessionId) {
+        publish(`/app/whiteboard/${sessionId}/preview`, { action: 'DRAW', shape: previewShape })
+      }
+    }, 24)
+  }, [publish, sessionId])
 
   const sendCursor = useCallback((point: WhiteboardPoint) => {
     pendingCursorRef.current = point
@@ -211,6 +229,7 @@ export function useWhiteboardSync(
     connectionState: sessionId && token ? connectionState : 'disconnected',
     cursors,
     sendEvent,
+    sendPreview,
     sendCursor,
   }
 }

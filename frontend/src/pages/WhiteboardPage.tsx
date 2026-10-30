@@ -177,10 +177,13 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
   }, [])
 
   const handleRemoteEvent = useCallback((event: WhiteboardEvent) => {
+    if (event.action === 'DRAW' && user?.id && event.shape.authorId === user.id) {
+      return
+    }
     commitEvent(event, false)
-  }, [commitEvent])
+  }, [commitEvent, user?.id])
   const {
-    connectionState, cursors, sendEvent, sendCursor,
+    connectionState, cursors, sendEvent, sendPreview, sendCursor,
   } = useWhiteboardSync(session?.id ?? null, token, user?.id ?? null, handleRemoteEvent)
   useEffect(() => {
     sendEventRef.current = sendEvent
@@ -247,23 +250,23 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
     return () => window.clearInterval(timer)
   }, [saveSnapshot, session])
 
-  const undo = () => {
+  const undo = useCallback(() => {
     if (historyIndexRef.current <= 0) return
     const nextIndex = historyIndexRef.current - 1
     commitEvent({ action: 'RESTORE', shapes: historyRef.current[nextIndex] }, true, false)
     historyIndexRef.current = nextIndex
     setCanUndo(nextIndex > 0)
     setCanRedo(true)
-  }
+  }, [commitEvent])
 
-  const redo = () => {
+  const redo = useCallback(() => {
     if (historyIndexRef.current >= historyRef.current.length - 1) return
     const nextIndex = historyIndexRef.current + 1
     commitEvent({ action: 'RESTORE', shapes: historyRef.current[nextIndex] }, true, false)
     historyIndexRef.current = nextIndex
     setCanUndo(true)
     setCanRedo(nextIndex < historyRef.current.length - 1)
-  }
+  }, [commitEvent])
 
   const handleLocalEvent = (event: WhiteboardEvent) => {
     commitEvent(event, true)
@@ -289,7 +292,7 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  })
+  }, [undo, redo])
 
   const exportPng = () => {
     if (!canvasRef.current) return
@@ -328,94 +331,114 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
   }, [])
 
   return (
-    <section className={`flex h-full min-h-0 flex-col overflow-hidden bg-white text-[#242424] ${
-      embeddedConversationId ? '' : 'min-h-[560px] rounded-xl border border-[#e1dfdd] shadow-sm'
-    }`}>
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e1dfdd] px-5 py-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6264a7]">Không gian cộng tác</p>
-          <h1 className="mt-1 text-xl font-semibold">{session?.title || 'Bảng vẽ nhóm'}</h1>
-        </div>
-        <div className="flex items-center gap-3 text-sm text-[#616161]">
-          <span className={`h-2 w-2 rounded-full ${connectionState === 'connected' ? 'bg-[#13a10e]' : 'bg-[#c8c6c4]'}`} />
-          {connectionState === 'connected' ? 'Đang đồng bộ' : connectionState === 'connecting' ? 'Đang kết nối' : 'Chưa kết nối'}
-          {session && (
-            <button type="button" onClick={saveSnapshot} className="inline-flex items-center gap-1 rounded-md border border-[#d1d1d1] px-2.5 py-1.5 hover:bg-[#f5f5f5]">
-              {saveState === 'saving' ? <LoaderCircle size={15} className="animate-spin" /> : <Save size={15} />}
-              {saveState === 'saved' ? 'Đã lưu' : saveState === 'error' ? 'Lưu lại' : 'Lưu'}
-            </button>
-          )}
-        </div>
-      </header>
-
-      {!embeddedConversationId && <div className="flex flex-wrap items-end gap-3 border-b border-[#e1dfdd] bg-[#faf9f8] px-4 py-3">
-        <label className="min-w-[220px] flex-1 text-sm text-[#616161]">
-          Cuộc trò chuyện
-          <select
-            value={conversationId}
-            onChange={(event) => {
-              setConversationId(event.target.value)
-              setSession(null)
-              shapesRef.current = []
-              setShapes([])
-              historyRef.current = [[]]
-              historyIndexRef.current = 0
-              setCanUndo(false)
-              setCanRedo(false)
-              dirtyRef.current = false
-              setErrorMessage(null)
-            }}
-            disabled={loadingConversations || conversations.length === 0}
-            className="mt-1 block w-full rounded-md border border-[#c8c6c4] bg-white px-3 py-2 text-[#242424]"
-          >
-            {conversations.length === 0 && <option value="">Chưa có cuộc trò chuyện</option>}
-            {conversations.map((conversation) => (
-              <option key={conversation.id} value={conversation.id}>
-                {conversation.name || conversation.otherUser?.displayName || 'Cuộc trò chuyện'}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          onClick={() => openSession()}
-          disabled={!conversationId || openingSession}
-          className="rounded-md bg-[#5b5fc7] px-4 py-2 text-sm font-medium text-white hover:bg-[#464aaf] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {openingSession ? 'Đang mở...' : session ? 'Mở bảng' : 'Mở bảng vẽ'}
-        </button>
-        {session && (
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={undo} disabled={!canUndo} title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" className="grid h-9 w-9 place-items-center rounded-md border border-[#d1d1d1] hover:bg-white disabled:opacity-40">
-              <Undo2 size={17} />
-            </button>
-            <button type="button" onClick={redo} disabled={!canRedo} title="Làm lại (Ctrl+Y)" aria-label="Làm lại" className="grid h-9 w-9 place-items-center rounded-md border border-[#d1d1d1] hover:bg-white disabled:opacity-40">
-              <Redo2 size={17} />
-            </button>
-            <button type="button" onClick={() => setShowClearDialog(true)} disabled={shapes.length === 0} title="Xóa toàn bộ" aria-label="Xóa toàn bộ bảng vẽ" className="grid h-9 w-9 place-items-center rounded-md border border-[#d1d1d1] hover:bg-white disabled:opacity-40">
-              <Trash2 size={17} />
-            </button>
-            <button type="button" onClick={exportPng} title="Xuất ảnh PNG" aria-label="Xuất bảng vẽ ra ảnh PNG" className="grid h-9 w-9 place-items-center rounded-md border border-[#d1d1d1] hover:bg-white">
-              <Download size={17} />
-            </button>
-            <button type="button" onClick={() => void exportPdf()} title="Xuất tài liệu PDF" aria-label="Xuất bảng vẽ ra tài liệu PDF" className="rounded-md border border-[#d1d1d1] px-2.5 text-xs hover:bg-white">
-              PDF
-            </button>
-            <button type="button" onClick={exportSvg} title="Xuất ảnh SVG" aria-label="Xuất bảng vẽ ra ảnh SVG" className="rounded-md border border-[#d1d1d1] px-2.5 text-xs hover:bg-white">
-              SVG
+    <section className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--teams-canvas-bg)] text-[var(--teams-text-primary)]">
+      {!embeddedConversationId ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--teams-border)] bg-[var(--teams-surface-muted)] px-3 py-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+            <select
+              value={conversationId}
+              aria-label="Cuộc trò chuyện"
+              onChange={(event) => {
+                setConversationId(event.target.value)
+                setSession(null)
+                shapesRef.current = []
+                setShapes([])
+                historyRef.current = [[]]
+                historyIndexRef.current = 0
+                setCanUndo(false)
+                setCanRedo(false)
+                dirtyRef.current = false
+                setErrorMessage(null)
+              }}
+              disabled={loadingConversations || conversations.length === 0}
+              className="h-8 min-w-[200px] max-w-sm flex-1 rounded-md border border-[var(--teams-border)] bg-[var(--teams-input-bg)] px-2.5 text-xs text-[var(--teams-text-primary)] focus:border-[var(--teams-brand)] focus:outline-none"
+            >
+              {conversations.length === 0 && <option value="">Chưa có cuộc trò chuyện</option>}
+              {conversations.map((conversation) => (
+                <option key={conversation.id} value={conversation.id}>
+                  {conversation.name || conversation.otherUser?.displayName || 'Cuộc trò chuyện'}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => openSession()}
+              disabled={!conversationId || openingSession}
+              className="h-8 rounded-md bg-[var(--teams-brand)] hover:bg-[var(--teams-brand-hover)] px-3 text-xs font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {openingSession ? 'Đang mở...' : session ? 'Mở lại' : 'Mở bảng'}
             </button>
           </div>
-        )}
-      </div>}
-      {embeddedConversationId && (
-        <div className="flex items-center justify-between border-b border-[#e1dfdd] bg-[#faf9f8] px-3 py-2 text-sm text-[#616161]">
-          <span>Bảng vẽ đang đồng bộ với cuộc họp</span>
-          <span>{openingSession ? 'Đang mở...' : connectionState === 'connected' ? 'Đang đồng bộ' : 'Đang kết nối'}</span>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {session && (
+              <>
+                <button type="button" onClick={undo} disabled={!canUndo} title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" className="grid h-8 w-8 place-items-center rounded-md border border-[var(--teams-border)] text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] disabled:opacity-40">
+                  <Undo2 size={15} />
+                </button>
+                <button type="button" onClick={redo} disabled={!canRedo} title="Làm lại (Ctrl+Y)" aria-label="Làm lại" className="grid h-8 w-8 place-items-center rounded-md border border-[var(--teams-border)] text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] disabled:opacity-40">
+                  <Redo2 size={15} />
+                </button>
+                <button type="button" onClick={() => setShowClearDialog(true)} disabled={shapes.length === 0} title="Xóa toàn bộ" aria-label="Xóa toàn bộ bảng vẽ" className="grid h-8 w-8 place-items-center rounded-md border border-[var(--teams-border)] text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] disabled:opacity-40">
+                  <Trash2 size={15} />
+                </button>
+                <button type="button" onClick={exportPng} title="Xuất ảnh PNG" aria-label="Xuất bảng vẽ ra ảnh PNG" className="grid h-8 w-8 place-items-center rounded-md border border-[var(--teams-border)] text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)]">
+                  <Download size={15} />
+                </button>
+                <button type="button" onClick={() => void exportPdf()} title="Xuất tài liệu PDF" aria-label="Xuất bảng vẽ ra tài liệu PDF" className="h-8 rounded-md border border-[var(--teams-border)] px-2 text-[11px] font-medium text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)]">
+                  PDF
+                </button>
+                <button type="button" onClick={exportSvg} title="Xuất ảnh SVG" aria-label="Xuất bảng vẽ ra ảnh SVG" className="h-8 rounded-md border border-[var(--teams-border)] px-2 text-[11px] font-medium text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)]">
+                  SVG
+                </button>
+                <span className="mx-1 h-4 w-px bg-[var(--teams-border)]" />
+              </>
+            )}
+
+            <span className="inline-flex items-center gap-1.5 text-xs text-[var(--teams-text-secondary)] px-1.5">
+              <span className={`h-2 w-2 rounded-full ${connectionState === 'connected' ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+              <span className="hidden sm:inline">
+                {connectionState === 'connected' ? 'Đang đồng bộ' : connectionState === 'connecting' ? 'Đang kết nối' : 'Chưa kết nối'}
+              </span>
+            </span>
+
+            {session && (
+              <button
+                type="button"
+                onClick={saveSnapshot}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--teams-border)] px-2.5 text-xs font-medium text-[var(--teams-text-primary)] hover:bg-[var(--teams-surface-hover)]"
+              >
+                {saveState === 'saving' ? <LoaderCircle size={13} className="animate-spin" /> : <Save size={13} />}
+                <span>{saveState === 'saved' ? 'Đã lưu' : saveState === 'error' ? 'Lưu lại' : 'Lưu'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between border-b border-[var(--teams-border)] bg-[var(--teams-surface-muted)] px-3 py-1.5 text-xs text-[var(--teams-text-secondary)] shrink-0">
+          <span>{openingSession ? 'Đang mở bảng vẽ...' : connectionState === 'connected' ? 'Đang đồng bộ với cuộc họp' : 'Đang kết nối'}</span>
+          {session && (
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={undo} disabled={!canUndo} title="Hoàn tác" className="grid h-7 w-7 place-items-center rounded border border-[var(--teams-border)] hover:bg-[var(--teams-surface-hover)] disabled:opacity-40">
+                <Undo2 size={13} />
+              </button>
+              <button type="button" onClick={redo} disabled={!canRedo} title="Làm lại" className="grid h-7 w-7 place-items-center rounded border border-[var(--teams-border)] hover:bg-[var(--teams-surface-hover)] disabled:opacity-40">
+                <Redo2 size={13} />
+              </button>
+              <button type="button" onClick={() => setShowClearDialog(true)} disabled={shapes.length === 0} title="Xóa toàn bộ" className="grid h-7 w-7 place-items-center rounded border border-[var(--teams-border)] hover:bg-[var(--teams-surface-hover)] disabled:opacity-40">
+                <Trash2 size={13} />
+              </button>
+              <button type="button" onClick={saveSnapshot} className="inline-flex h-7 items-center gap-1 rounded border border-[var(--teams-border)] px-2 text-xs hover:bg-[var(--teams-surface-hover)]">
+                {saveState === 'saving' ? <LoaderCircle size={12} className="animate-spin" /> : <Save size={12} />}
+                <span>{saveState === 'saved' ? 'Đã lưu' : 'Lưu'}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {session && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-[#e1dfdd] bg-[#faf9f8] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--teams-border)] bg-[var(--teams-surface-muted)] px-3 py-1.5 shrink-0">
           <div className="flex flex-wrap items-center gap-1" aria-label="Công cụ bảng vẽ">
             {tools.map(({ id, label, icon: Icon }) => (
               <button
@@ -425,19 +448,21 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
                 aria-pressed={tool === id}
                 title={label}
                 onClick={() => setTool(id)}
-                className={`grid h-9 w-9 place-items-center rounded-md ${
-                  tool === id ? 'bg-[#5b5fc7] text-white' : 'text-[#424242] hover:bg-[#edebe9]'
+                className={`grid h-8 w-8 place-items-center rounded-md transition-colors ${
+                  tool === id
+                    ? 'bg-[var(--teams-brand)] text-white'
+                    : 'text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] hover:text-[var(--teams-text-primary)]'
                 }`}
               >
-                <Icon size={18} aria-hidden="true" />
+                <Icon size={16} aria-hidden="true" />
               </button>
             ))}
           </div>
-          <span className="hidden h-7 w-px bg-[#d1d1d1] sm:block" />
-          <fieldset className="flex items-center gap-2">
+          <span className="hidden h-5 w-px bg-[var(--teams-border)] sm:block" />
+          <fieldset className="flex items-center gap-1.5">
             <legend className="sr-only">Màu nét vẽ</legend>
-            <span className="text-sm text-[#616161]">Màu</span>
-            <div className="flex items-center gap-1.5">
+            <span className="text-xs text-[var(--teams-text-secondary)]">Màu</span>
+            <div className="flex items-center gap-1">
               {colors.map(({ label, value }) => (
                 <button
                   key={value}
@@ -445,40 +470,42 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
                   aria-label={label}
                   aria-pressed={selectedColor === value}
                   onClick={() => setSelectedColor(value)}
-                  className={`grid h-7 w-7 place-items-center rounded-full border ${
-                    selectedColor === value ? 'border-[#5b5fc7] ring-2 ring-[#5b5fc7] ring-offset-1' : 'border-[#c8c6c4]'
+                  className={`grid h-6 w-6 place-items-center rounded-full border ${
+                    selectedColor === value ? 'border-[var(--teams-brand)] ring-2 ring-[var(--teams-brand)] ring-offset-1' : 'border-[var(--teams-border)]'
                   }`}
                   style={{ backgroundColor: value }}
                   title={label}
                 >
-                  {selectedColor === value && <Check size={14} className="text-white" />}
+                  {selectedColor === value && <Check size={12} className="text-white" />}
                 </button>
               ))}
             </div>
           </fieldset>
-          <label className="flex items-center gap-2 text-sm text-[#616161]">
-            Màu tô
-            <select
-              value={selectedFill}
-              onChange={(event) => setSelectedFill(event.target.value)}
-              aria-label="Màu tô nền hình"
-              className="rounded border border-[#c8c6c4] bg-white px-2 py-1"
-            >
-              <option value="transparent">Trong suốt</option>
-              {colors.map(({ label, value }) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-          <span className="hidden h-7 w-px bg-[#d1d1d1] sm:block" />
-          <label className="flex min-w-[180px] flex-1 items-center gap-2 sm:flex-none">
-            <SlidersHorizontal size={16} className="text-[#616161]" aria-hidden="true" />
-            <span className="whitespace-nowrap text-sm text-[#616161]">Độ dày</span>
-            <input type="range" min={0} max={strokeWidths.length - 1} step={1} value={widthIndex} onChange={(event) => setWidthIndex(Number(event.target.value))} aria-label="Độ dày nét vẽ" aria-valuetext={`${strokeWidths[widthIndex]} pixel`} className="min-w-16 flex-1 accent-[#5b5fc7]" />
-            <span className="w-10 text-right text-sm tabular-nums">{strokeWidths[widthIndex]} px</span>
+          {(tool === 'RECTANGLE' || tool === 'ELLIPSE') && (
+            <label className="flex items-center gap-1.5 text-xs text-[var(--teams-text-secondary)]">
+              Màu tô
+              <select
+                value={selectedFill}
+                onChange={(event) => setSelectedFill(event.target.value)}
+                aria-label="Màu tô nền hình"
+                className="h-7 rounded border border-[var(--teams-border)] bg-[var(--teams-input-bg)] px-2 text-xs text-[var(--teams-text-primary)]"
+              >
+                <option value="transparent">Trong suốt</option>
+                {colors.map(({ label, value }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          )}
+          <span className="hidden h-5 w-px bg-[var(--teams-border)] sm:block" />
+          <label className="flex min-w-[160px] flex-1 items-center gap-2 sm:flex-none">
+            <SlidersHorizontal size={14} className="text-[var(--teams-text-secondary)]" aria-hidden="true" />
+            <span className="whitespace-nowrap text-xs text-[var(--teams-text-secondary)]">Độ dày</span>
+            <input type="range" min={0} max={strokeWidths.length - 1} step={1} value={widthIndex} onChange={(event) => setWidthIndex(Number(event.target.value))} aria-label="Độ dày nét vẽ" aria-valuetext={`${strokeWidths[widthIndex]} pixel`} className="min-w-16 flex-1 accent-[var(--teams-brand)]" />
+            <span className="w-9 text-right text-xs tabular-nums text-[var(--teams-text-secondary)]">{strokeWidths[widthIndex]} px</span>
           </label>
           {tool === 'TEXT' && (
-            <label className="flex items-center gap-2 text-sm text-[#616161]">
-              Cỡ chữ (kéo để di chuyển)
-              <select value={fontIndex} onChange={(event) => setFontIndex(Number(event.target.value))} aria-label="Cỡ chữ" className="rounded border border-[#c8c6c4] bg-white px-2 py-1">
+            <label className="flex items-center gap-1.5 text-xs text-[var(--teams-text-secondary)]">
+              Cỡ chữ
+              <select value={fontIndex} onChange={(event) => setFontIndex(Number(event.target.value))} aria-label="Cỡ chữ" className="h-7 rounded border border-[var(--teams-border)] bg-[var(--teams-input-bg)] px-2 text-xs text-[var(--teams-text-primary)]">
                 {fontSizes.map((size, index) => <option key={size} value={index}>{size}px</option>)}
               </select>
             </label>
@@ -487,12 +514,12 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
       )}
 
       {errorMessage && (
-        <p role="alert" className="border-b border-[#f1c1c1] bg-[#fdf3f3] px-4 py-2 text-sm text-[#a4262c]">
+        <p role="alert" className="border-b border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs text-rose-500">
           {errorMessage}
         </p>
       )}
 
-      <div className="relative m-4 min-h-[360px] flex-1 overflow-hidden rounded-lg border border-[#edebe9] bg-[radial-gradient(#d1d1d1_1px,transparent_1px)] [background-size:20px_20px]">
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-[radial-gradient(#d1d1d1_1px,transparent_1px)] [background-size:20px_20px]">
         {session && user ? (
           <WhiteboardCanvas
             color={selectedColor}
@@ -502,7 +529,7 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
             shapes={shapes}
             cursors={cursors}
             onLocalEvent={handleLocalEvent}
-            onPreviewShape={(shape) => sendEvent({ action: 'DRAW', shape })}
+            onPreviewShape={sendPreview}
             onCursorMove={sendCursor}
             authorId={user.id}
             authorName={user.displayName}
@@ -521,13 +548,34 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
       </div>
 
       {showClearDialog && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="presentation">
-          <div role="dialog" aria-modal="true" aria-labelledby="clear-whiteboard-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <h2 id="clear-whiteboard-title" className="text-lg font-semibold">Xóa toàn bộ bảng vẽ?</h2>
-            <p className="mt-2 text-sm text-[#616161]">Bạn có chắc chắn muốn xóa toàn bộ nội dung bảng vẽ không?</p>
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="presentation">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="clear-whiteboard-title"
+            className="w-full max-w-md rounded-xl border border-[var(--teams-border)] bg-[var(--teams-surface)] p-6 text-[var(--teams-text-primary)] shadow-xl"
+          >
+            <h2 id="clear-whiteboard-title" className="text-lg font-semibold">
+              Xóa toàn bộ bảng vẽ?
+            </h2>
+            <p className="mt-2 text-sm text-[var(--teams-text-secondary)]">
+              Bạn có chắc chắn muốn xóa toàn bộ nội dung bảng vẽ không?
+            </p>
             <div className="mt-6 flex justify-end gap-3">
-              <button type="button" onClick={() => setShowClearDialog(false)} className="rounded-md border border-[#c8c6c4] px-4 py-2 text-sm hover:bg-[#f5f5f5]">Hủy</button>
-              <button type="button" onClick={clearBoard} className="rounded-md bg-[#c4314b] px-4 py-2 text-sm font-medium text-white hover:bg-[#a4263d]">Xóa bảng</button>
+              <button
+                type="button"
+                onClick={() => setShowClearDialog(false)}
+                className="rounded-md border border-[var(--teams-border)] px-4 py-2 text-sm text-[var(--teams-text-primary)] hover:bg-[var(--teams-surface-hover)] transition-colors"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={clearBoard}
+                className="rounded-md bg-[#c4314b] px-4 py-2 text-sm font-medium text-white hover:bg-[#a4263d] transition-colors"
+              >
+                Xóa bảng
+              </button>
             </div>
           </div>
         </div>
