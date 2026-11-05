@@ -1,16 +1,21 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
+import QRCode from 'qrcode'
 import {
   AlertCircle,
   Camera,
   Check,
   CheckCircle2,
   Copy,
+  Download,
   Eye,
   EyeOff,
   KeyRound,
+  Link2,
   Loader2,
   Lock,
   Mail,
+  QrCode,
+  RefreshCw,
   ShieldCheck,
   User as UserIcon,
 } from 'lucide-react'
@@ -18,9 +23,10 @@ import { resolveFileUrl } from '../config/runtimeConfig'
 import { useAuth } from '../context/AuthContext'
 import { authService } from '../services/authService'
 import { chatService } from '../services/chatService'
+import { friendService } from '../services/friendService'
 
 export const AccountSecurityPage: React.FC = () => {
-  const { user, updateUserLocal } = useAuth()
+  const { user, updateUserLocal, refreshUser } = useAuth()
   const avatarInputRef = useRef<HTMLInputElement | null>(null)
 
   const [displayName, setDisplayName] = useState(user?.displayName || '')
@@ -28,7 +34,12 @@ export const AccountSecurityPage: React.FC = () => {
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false)
   const [isSavingProfile, setIsSavingProfile] = useState(false)
   const [profileMessage, setProfileMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
-  const [copiedInvite, setCopiedInvite] = useState(false)
+
+  const [myInviteCode, setMyInviteCode] = useState<string>(user?.inviteCode || '')
+  const [qrDataUrl, setQrDataUrl] = useState<string>('')
+  const [copiedType, setCopiedType] = useState<'CODE' | 'LINK' | null>(null)
+  const [isRegenerating, setIsRegenerating] = useState(false)
+  const [inviteMessage, setInviteMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -143,15 +154,66 @@ export const AccountSecurityPage: React.FC = () => {
     }
   }
 
-  const handleCopyInviteCode = async () => {
-    if (!user?.inviteCode) return
+  useEffect(() => {
+    if (user?.inviteCode) {
+      setMyInviteCode(user.inviteCode)
+    }
+  }, [user?.inviteCode])
+
+  const inviteShareUrl = myInviteCode
+    ? `${window.location.origin}/chat?invite=${encodeURIComponent(myInviteCode)}`
+    : ''
+
+  useEffect(() => {
+    if (!inviteShareUrl) return
+    let cancelled = false
+    QRCode.toDataURL(inviteShareUrl, {
+      width: 200,
+      margin: 2,
+      color: { dark: '#1e1b4b', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [inviteShareUrl])
+
+  const handleCopyInvite = async (text: string, type: 'CODE' | 'LINK') => {
+    if (!text) return
     try {
-      await navigator.clipboard.writeText(user.inviteCode)
-      setCopiedInvite(true)
-      setTimeout(() => setCopiedInvite(false), 2000)
+      await navigator.clipboard.writeText(text)
+      setCopiedType(type)
+      setTimeout(() => setCopiedType(null), 1800)
     } catch {
       // ignore
     }
+  }
+
+  const handleRegenerateCode = async () => {
+    if (isRegenerating) return
+    setIsRegenerating(true)
+    setInviteMessage(null)
+    try {
+      const newCode = await friendService.regenerateInviteCode()
+      setMyInviteCode(newCode)
+      await refreshUser?.()
+      setInviteMessage({ type: 'success', text: 'Đã tạo mã giới thiệu mới!' })
+    } catch {
+      setInviteMessage({ type: 'error', text: 'Không thể tạo mã giới thiệu mới lúc này.' })
+    } finally {
+      setIsRegenerating(false)
+    }
+  }
+
+  const handleDownloadQr = () => {
+    if (!qrDataUrl) return
+    const link = document.createElement('a')
+    link.href = qrDataUrl
+    link.download = `promessages-qr-${myInviteCode || 'invite'}.png`
+    link.click()
   }
 
   const resolvedAvatar = resolveFileUrl(avatarUrl || user?.avatarUrl)
@@ -230,22 +292,6 @@ export const AccountSecurityPage: React.FC = () => {
                 <Mail size={14} />
                 <span className="truncate">{user?.email}</span>
               </div>
-              {user?.inviteCode && (
-                <div className="flex items-center gap-2 pt-0.5">
-                  <span className="text-xs text-gray-500 dark:text-gray-400">Mã kết bạn:</span>
-                  <code className="rounded bg-[#f3f2f1] dark:bg-[#181818] px-2 py-0.5 text-xs font-bold text-[#5B5FC7] dark:text-[#9ea2ff]">
-                    {user.inviteCode}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={handleCopyInviteCode}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#5B5FC7] dark:text-[#7f85f5] hover:underline"
-                  >
-                    {copiedInvite ? <Check size={13} /> : <Copy size={13} />}
-                    <span>{copiedInvite ? 'Đã sao chép' : 'Sao chép'}</span>
-                  </button>
-                </div>
-              )}
             </div>
           </div>
 
@@ -277,7 +323,100 @@ export const AccountSecurityPage: React.FC = () => {
           </form>
         </section>
 
-        {/* Card 2: Thay đổi mật khẩu */}
+        {/* Card 2: Mã QR & Mã giới thiệu */}
+        <section className="rounded-2xl bg-white dark:bg-[#242424] border border-[#e1dfdd] dark:border-[#383838] p-6 shadow-sm">
+          <div className="flex items-center gap-2.5 mb-1.5">
+            <QrCode size={20} className="text-[#5B5FC7] dark:text-[#7f85f5]" />
+            <h2 className="text-lg font-semibold">Mã QR &amp; Mã giới thiệu</h2>
+          </div>
+          <p className="text-xs text-[#616161] dark:text-gray-400 mb-5">
+            Chia sẻ mã giới thiệu hoặc mã QR cá nhân để bạn bè kết nối nhanh với bạn.
+          </p>
+
+          {inviteMessage && (
+            <div
+              className={`mb-5 flex items-start gap-2.5 rounded-lg p-3.5 text-sm border ${
+                inviteMessage.type === 'success'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400'
+              }`}
+            >
+              {inviteMessage.type === 'success' ? (
+                <CheckCircle2 size={18} className="shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle size={18} className="shrink-0 mt-0.5" />
+              )}
+              <span>{inviteMessage.text}</span>
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
+            <div className="shrink-0 rounded-xl bg-white p-3 border border-[#e1dfdd] shadow-xs">
+              {qrDataUrl ? (
+                <img src={qrDataUrl} alt="Mã QR kết bạn" className="h-[148px] w-[148px] object-contain" />
+              ) : (
+                <div className="h-[148px] w-[148px] flex items-center justify-center text-xs text-gray-400">
+                  Đang tạo QR...
+                </div>
+              )}
+            </div>
+
+            <div className="flex-1 w-full space-y-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#616161] dark:text-gray-400 mb-2">
+                  Mã giới thiệu của bạn
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <code className="rounded-lg bg-[#faf9f8] dark:bg-[#1a1a1a] border border-[#d1d1d1] dark:border-[#404040] px-3.5 py-2 text-base font-bold tracking-wider text-[#5B5FC7] dark:text-[#9ea2ff] whitespace-nowrap">
+                    {myInviteCode || '---'}
+                  </code>
+                  <button
+                    type="button"
+                    disabled={!myInviteCode}
+                    onClick={() => handleCopyInvite(myInviteCode, 'CODE')}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#5B5FC7] hover:bg-[#4f52b2] disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white transition-colors"
+                  >
+                    {copiedType === 'CODE' ? <Check size={14} /> : <Copy size={14} />}
+                    <span>{copiedType === 'CODE' ? 'Đã chép' : 'Chép mã'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRegenerating}
+                    onClick={handleRegenerateCode}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#d1d1d1] dark:border-[#404040] hover:bg-[#f3f2f1] dark:hover:bg-[#323232] disabled:opacity-50 px-3 py-2 text-xs font-medium text-[#242424] dark:text-gray-200 transition-colors"
+                    title="Tạo mã giới thiệu mới"
+                  >
+                    <RefreshCw size={14} className={isRegenerating ? 'animate-spin' : ''} />
+                    <span>Tạo mã mới</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={!qrDataUrl}
+                  onClick={handleDownloadQr}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d1d1d1] dark:border-[#404040] hover:bg-[#f3f2f1] dark:hover:bg-[#323232] disabled:opacity-50 px-3.5 py-2 text-xs font-medium text-[#242424] dark:text-gray-200 transition-colors"
+                >
+                  <Download size={14} />
+                  <span>Tải ảnh QR</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!inviteShareUrl}
+                  onClick={() => handleCopyInvite(inviteShareUrl, 'LINK')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d1d1d1] dark:border-[#404040] hover:bg-[#f3f2f1] dark:hover:bg-[#323232] disabled:opacity-50 px-3.5 py-2 text-xs font-medium text-[#242424] dark:text-gray-200 transition-colors"
+                >
+                  {copiedType === 'LINK' ? <Check size={14} /> : <Link2 size={14} />}
+                  <span>{copiedType === 'LINK' ? 'Đã chép link' : 'Chép link'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Card 3: Thay đổi mật khẩu */}
         <section className="rounded-2xl bg-white dark:bg-[#242424] border border-[#e1dfdd] dark:border-[#383838] p-6 shadow-sm">
           <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-2.5">

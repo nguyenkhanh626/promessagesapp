@@ -83,54 +83,136 @@ select {
 /* ==========================================================================
    Microsoft Teams Light Mode Adaptation for Chat, Modals & Calls Surfaces
    ========================================================================== */
-html[data-theme='light'] .teams-theme-scope .bg-\[\#181818\] {
-  background-color: #ffffff;
-}
-
+html[data-theme='light'] .teams-theme-scope .bg-\[\#151515\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#181818\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#18181b\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#1a1a1d\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#1b1a19\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#1b1b1b\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#1b1b1f\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#1b1b20\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#1c1c1c\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#1c1c1e\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#1d1d1d\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#1a1a1a\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#1e1e1e\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#1e1e22\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#201f1f\] {
   background-color: #f5f5f5;
 }
 
+html[data-theme='light'] .teams-theme-scope .bg-\[\#232327\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#232329\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#242424\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#242428\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#24242c\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#25242c\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#25242d\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#252525\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#252528\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#252529\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#262626\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#26262a\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#26262b\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#26262c\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#292929\],
-html[data-theme='light'] .teams-theme-scope .bg-\[\#2a2a2a\] {
+html[data-theme='light'] .teams-theme-scope .bg-\[\#292936\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#2a2a2a\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#2a2a30\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#2b2b2b\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#2c2c32\] {
   background-color: #ffffff;
 }
 
+html[data-theme='light'] .teams-theme-scope .bg-\[\#232329\]\/80 {
+  background-color: #f3f2f1;
+}
+
 html[data-theme='light'] .teams-theme-scope .bg-\[\#2d2c2c\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#2d2d2d\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#2e2e2e\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#2e2e34\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#323140\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#323232\],
-html[data-theme='light'] .teams-theme-scope .bg-\[\#333333\] {
+html[data-theme='light'] .teams-theme-scope .bg-\[\#32323a\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#333333\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#34343e\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#353540\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#383838\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#3f3f46\] {
   background-color: #ecebf5;
 }
 
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#222228\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#242424\]:hover,
 html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#252525\]:hover,
 html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#262626\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#292929\]:hover,
 html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#2a2a2a\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#2b2b2b\]:hover,
 html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#2d2c2c\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#2f2f36\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#31303b\]:hover,
 html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#323232\]:hover,
-html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#383838\]:hover {
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#32323a\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#343449\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#353535\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#35353d\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#383838\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#383840\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#383842\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#3a3a3a\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#3a3a42\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#3a3a44\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#404040\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#414054\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#44444e\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#444452\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#464655\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#4a4a4a\]:hover {
   background-color: #e8e7f2;
 }
 
+html[data-theme='light'] .teams-theme-scope .divide-\[\#262626\] > :not([hidden]) ~ :not([hidden]),
 html[data-theme='light'] .teams-theme-scope .divide-\[\#2a2a2a\] > :not([hidden]) ~ :not([hidden]),
+html[data-theme='light'] .teams-theme-scope .border-\[\#262626\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#2a2a2a\],
 html[data-theme='light'] .teams-theme-scope .border-\[\#2c2c2c\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#2e2e2e\],
 html[data-theme='light'] .teams-theme-scope .border-\[\#2f2f35\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#303030\],
 html[data-theme='light'] .teams-theme-scope .border-\[\#323232\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#323236\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#323238\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#333\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#34333e\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#35353d\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#363636\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#36363d\],
 html[data-theme='light'] .teams-theme-scope .border-\[\#383838\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#38383f\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#383842\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#383844\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#3a3947\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#3a3a44\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#3c3c45\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#3c3c46\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#3d3c49\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#3e3e46\],
 html[data-theme='light'] .teams-theme-scope .border-\[\#404040\],
-html[data-theme='light'] .teams-theme-scope .border-\[\#484848\] {
+html[data-theme='light'] .teams-theme-scope .border-\[\#40404a\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#454545\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#45454d\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#45455b\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#484848\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#4a4a57\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#4c4c62\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#555\] {
   border-color: #e1dfdd;
 }
 
 /* Adapt dark-first text utilities on light surfaces while preserving brand/accent badges */
-html[data-theme='light'] .teams-theme-scope :not(.bg-\[\#5B5FC7\]):not(.bg-indigo-600):not(.bg-red-600):not(.bg-emerald-600) > .text-white,
+html[data-theme='light'] .teams-theme-scope :not(.bg-\[\#5B5FC7\]):not(.bg-\[var\(--teams-brand\)\]):not(.bg-indigo-600):not(.bg-red-600):not(.bg-rose-600):not(.bg-\[\#c4314b\]):not(.bg-emerald-600):not(.bg-amber-500) > .text-white,
 html[data-theme='light'] .teams-theme-scope h1.text-white,
 html[data-theme='light'] .teams-theme-scope h2.text-white,
 html[data-theme='light'] .teams-theme-scope h3.text-white,
@@ -141,12 +223,40 @@ html[data-theme='light'] .teams-theme-scope textarea.text-white {
   color: #242424;
 }
 
+html[data-theme='light'] .teams-theme-scope .hover\:text-white:hover {
+  color: #242424;
+}
+
 /* Keep white text on purple/colored avatars, buttons, and sent chat bubbles */
 html[data-theme='light'] .teams-theme-scope .bg-\[\#5B5FC7\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#5B5FC7\] .text-white,
+html[data-theme='light'] .teams-theme-scope .bg-\[\#5b5fc7\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#5b5fc7\] .text-white,
+html[data-theme='light'] .teams-theme-scope .bg-\[var\(--teams-brand\)\],
+html[data-theme='light'] .teams-theme-scope .bg-\[var\(--teams-brand\)\] .text-white,
+html[data-theme='light'] .teams-theme-scope .bg-\[var\(--teams-brand\)\]:hover,
+html[data-theme='light'] .teams-theme-scope .bg-indigo-600,
+html[data-theme='light'] .teams-theme-scope .bg-indigo-600 .text-white,
+html[data-theme='light'] .teams-theme-scope .bg-rose-600,
+html[data-theme='light'] .teams-theme-scope .bg-rose-600 .text-white,
+html[data-theme='light'] .teams-theme-scope .bg-red-600,
+html[data-theme='light'] .teams-theme-scope .bg-red-600 .text-white,
+html[data-theme='light'] .teams-theme-scope .bg-\[\#c4314b\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#c4314b\] .text-white,
+html[data-theme='light'] .teams-theme-scope .bg-emerald-600,
+html[data-theme='light'] .teams-theme-scope .bg-emerald-600 .text-white,
+html[data-theme='light'] .teams-theme-scope .bg-amber-500,
+html[data-theme='light'] .teams-theme-scope .bg-amber-500 .text-white,
 html[data-theme='light'] .teams-theme-scope button.bg-\[\#5B5FC7\],
+html[data-theme='light'] .teams-theme-scope button.bg-\[\#5B5FC7\].hover\:text-white:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[var\(--teams-brand\)\]:hover.hover\:text-white:hover,
 html[data-theme='light'] .teams-theme-scope .avatar-badge-white {
   color: #ffffff !important;
+}
+
+html[data-theme='light'] .teams-theme-scope .bg-\[\#5B5FC7\] .text-indigo-200,
+html[data-theme='light'] .teams-theme-scope .bg-\[\#5B5FC7\] .text-indigo-100 {
+  color: rgba(255, 255, 255, 0.85) !important;
 }
 
 html[data-theme='light'] .teams-theme-scope .text-gray-100,
@@ -165,8 +275,25 @@ html[data-theme='light'] .teams-theme-scope .text-gray-500 {
 
 html[data-theme='light'] .teams-theme-scope .text-indigo-200,
 html[data-theme='light'] .teams-theme-scope .text-indigo-300,
-html[data-theme='light'] .teams-theme-scope .text-\[\#c5c6ff\] {
+html[data-theme='light'] .teams-theme-scope .text-\[\#c5c6ff\],
+html[data-theme='light'] .teams-theme-scope .text-\[\#b8baff\],
+html[data-theme='light'] .teams-theme-scope .text-\[\#9ba0ff\],
+html[data-theme='light'] .teams-theme-scope .text-\[\#7f85f5\] {
   color: #4f52b2;
+}
+
+html[data-theme='light'] .teams-theme-scope .text-rose-300,
+html[data-theme='light'] .teams-theme-scope .text-rose-400 {
+  color: #be123c;
+}
+
+html[data-theme='light'] .teams-theme-scope .text-emerald-300,
+html[data-theme='light'] .teams-theme-scope .text-emerald-400 {
+  color: #047857;
+}
+
+html[data-theme='light'] .teams-theme-scope .text-amber-300 {
+  color: #b45309;
 }
 
 /* Incoming message bubbles in Light Mode get a soft Teams surface tint */

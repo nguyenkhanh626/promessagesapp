@@ -17,6 +17,7 @@ import {
   Paperclip,
   Pencil,
   Phone,
+  PhoneMissed,
   Pin,
   PinOff,
   Reply,
@@ -148,6 +149,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false)
   const [confirmRecallMessageId, setConfirmRecallMessageId] = useState<string | null>(null)
   const [isRecallingId, setIsRecallingId] = useState<string | null>(null)
+  const [mentionQuery, setMentionQuery] = useState<{ query: string; startIndex: number } | null>(null)
+  const [mentionSelectedIndex, setMentionSelectedIndex] = useState(0)
 
   const messageListRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -299,6 +302,18 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value
     setInputText(val)
+
+    const cursorPos = e.target.selectionStart ?? val.length
+    const beforeCursor = val.slice(0, cursorPos)
+    const mentionMatch = beforeCursor.match(/(?:^|\s)@([^\s@]*)$/)
+    if (mentionMatch) {
+      const query = mentionMatch[1]
+      const startIndex = cursorPos - query.length - 1
+      setMentionQuery({ query, startIndex })
+      setMentionSelectedIndex(0)
+    } else {
+      setMentionQuery(null)
+    }
 
     if (val.trim().length > 0) {
       emitTyping(true)
@@ -607,7 +622,98 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     }
   }
 
+  const mentionCandidates = React.useMemo(() => {
+    if (!conversation) return []
+    const members =
+      conversationMembers && conversationMembers.length > 0
+        ? conversationMembers
+        : conversation.members || []
+    const items: { id: string; label: string; tagValue: string; subtitle?: string; avatarUrl?: string | null }[] =
+      members
+        .filter((m) => m.userId !== currentUser?.id)
+        .map((m) => ({
+          id: m.userId,
+          label: m.displayName,
+          tagValue: m.displayName,
+          subtitle: m.email || undefined,
+          avatarUrl: m.avatarUrl,
+        }))
+
+    if (conversation.type === 'GROUP') {
+      items.push({
+        id: '__everyone__',
+        label: 'everyone',
+        tagValue: 'everyone',
+        subtitle: 'Nhắc tất cả thành viên trong nhóm',
+      })
+    }
+    items.push({
+      id: '__ai__',
+      label: 'AI-Assistant',
+      tagValue: 'AI-Assistant',
+      subtitle: 'Hỏi trợ lý AI ngay trong đoạn chat',
+    })
+    return items
+  }, [conversation, conversationMembers, currentUser?.id])
+
+  const filteredMentionOptions = React.useMemo(() => {
+    if (!mentionQuery) return []
+    const q = mentionQuery.query.trim().toLowerCase()
+    if (!q) return mentionCandidates.slice(0, 6)
+    return mentionCandidates
+      .filter(
+        (opt) =>
+          opt.label.toLowerCase().includes(q) ||
+          (opt.subtitle && opt.subtitle.toLowerCase().includes(q))
+      )
+      .slice(0, 6)
+  }, [mentionQuery, mentionCandidates])
+
+  const handleSelectMention = (option: { tagValue: string }) => {
+    if (!mentionQuery) return
+    const inputEl = inputRef.current
+    const cursorPos = inputEl?.selectionStart ?? inputText.length
+    const before = inputText.slice(0, mentionQuery.startIndex)
+    const after = inputText.slice(cursorPos)
+    const inserted = `@${option.tagValue} `
+    const nextValue = before + inserted + after
+    setInputText(nextValue)
+    setMentionQuery(null)
+    requestAnimationFrame(() => {
+      if (inputEl) {
+        inputEl.focus()
+        const nextCursor = before.length + inserted.length
+        inputEl.setSelectionRange(nextCursor, nextCursor)
+      }
+    })
+  }
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (mentionQuery && filteredMentionOptions.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setMentionSelectedIndex((prev) => (prev + 1) % filteredMentionOptions.length)
+        return
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setMentionSelectedIndex(
+          (prev) => (prev - 1 + filteredMentionOptions.length) % filteredMentionOptions.length
+        )
+        return
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) {
+        e.preventDefault()
+        const chosen = filteredMentionOptions[mentionSelectedIndex] || filteredMentionOptions[0]
+        if (chosen) handleSelectMention(chosen)
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setMentionQuery(null)
+        return
+      }
+    }
     if (e.key === 'Escape' && showComposerEmojiPicker) {
       e.preventDefault()
       setShowComposerEmojiPicker(false)
@@ -887,14 +993,19 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             <Video size={18} />
           </button>
 
-          <div className="h-5 w-[1px] bg-[#383838] mx-1" />
-          <button
-            type="button"
-            onClick={isGroup ? onToggleMembersPanel : undefined}
-            className="h-9 w-9 rounded-lg flex items-center justify-center text-gray-300 hover:text-white hover:bg-[#383838] transition-colors"
-          >
-            <MoreVertical size={18} />
-          </button>
+          {isGroup && (
+            <>
+              <div className="h-5 w-[1px] bg-[#383838] mx-1" />
+              <button
+                type="button"
+                onClick={onToggleMembersPanel}
+                title="Thành viên nhóm"
+                className="h-9 w-9 rounded-lg flex items-center justify-center text-gray-300 hover:text-white hover:bg-[#383838] transition-colors"
+              >
+                <MoreVertical size={18} />
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -1038,7 +1149,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         ) : (
           (() => {
             const lastEndedCallIndex = messages.reduce((lastIdx, m, i) => {
-              if (m.messageType === 'SYSTEM' && m.content?.includes('Cuộc gọi nhóm đã kết thúc')) {
+              if (
+                m.messageType === 'SYSTEM' &&
+                (m.content?.includes('Cuộc gọi nhóm đã kết thúc') || m.content?.startsWith('CALL_LOG|'))
+              ) {
                 return i
               }
               return lastIdx
@@ -1063,45 +1177,140 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             }
 
             const readersByMessageId = new Map<string, ConversationMember[]>()
+            const readIndexByUserId = new Map<string, number>()
             for (const member of otherMembers) {
               if (!member.lastReadAt && !member.lastReadMessageId) continue
               const readTs = member.lastReadAt ? new Date(member.lastReadAt).getTime() : 0
 
-              let latestReadMsg: Message | null = null
-              for (let i = nonSystemMsgs.length - 1; i >= 0; i--) {
-                const candidate = nonSystemMsgs[i]
-                const msgTs = new Date(candidate.createdAt).getTime()
-                if (
-                  (member.lastReadMessageId && candidate.id === member.lastReadMessageId) ||
-                  (readTs > 0 && msgTs <= readTs)
-                ) {
-                  latestReadMsg = candidate
-                  break
+              let latestReadIndex = -1
+              if (member.lastReadMessageId) {
+                latestReadIndex = nonSystemMsgs.findIndex((m) => m.id === member.lastReadMessageId)
+              }
+
+              if (latestReadIndex === -1 && readTs > 0) {
+                for (let i = nonSystemMsgs.length - 1; i >= 0; i--) {
+                  const msgTs = new Date(nonSystemMsgs[i].createdAt).getTime()
+                  if (msgTs <= readTs) {
+                    latestReadIndex = i
+                    break
+                  }
                 }
               }
 
-              if (latestReadMsg && latestReadMsg.senderId !== member.userId) {
-                const list = readersByMessageId.get(latestReadMsg.id) || []
-                list.push(member)
-                readersByMessageId.set(latestReadMsg.id, list)
+              if (latestReadIndex >= 0) {
+                readIndexByUserId.set(member.userId, latestReadIndex)
+                const latestReadMsg = nonSystemMsgs[latestReadIndex]
+                if (
+                  latestReadMsg &&
+                  (latestReadMsg.senderId !== member.userId || latestReadIndex < nonSystemMsgs.length - 1)
+                ) {
+                  const list = readersByMessageId.get(latestReadMsg.id) || []
+                  list.push(member)
+                  readersByMessageId.set(latestReadMsg.id, list)
+                }
               }
             }
 
-            const hasAnyoneReadLatestMyMsg = latestMyMsg
-              ? otherMembers.some((member) => {
-                  if (member.lastReadMessageId && member.lastReadMessageId === latestMyMsg!.id) {
-                    return true
-                  }
-                  if (!member.lastReadAt) return false
-                  return (
-                    new Date(member.lastReadAt).getTime() >=
-                    new Date(latestMyMsg!.createdAt).getTime()
-                  )
-                })
-              : false
+            const latestMyMsgIndex = latestMyMsg
+              ? nonSystemMsgs.findIndex((m) => m.id === latestMyMsg!.id)
+              : -1
+            const hasAnyoneReadLatestMyMsg =
+              latestMyMsg && latestMyMsgIndex >= 0
+                ? otherMembers.some((member) => {
+                    const memberReadIndex = readIndexByUserId.get(member.userId)
+                    if (memberReadIndex !== undefined) {
+                      return memberReadIndex >= latestMyMsgIndex
+                    }
+                    if (!member.lastReadAt) return false
+                    return (
+                      new Date(member.lastReadAt).getTime() >=
+                      new Date(latestMyMsg!.createdAt).getTime()
+                    )
+                  })
+                : false
 
             return messages.map((msg, msgIndex) => {
               if (msg.messageType === 'SYSTEM') {
+                if (msg.content && msg.content.startsWith('CALL_LOG|')) {
+                  const parts = msg.content.split('|')
+                  const logCallType = parts[1] === 'VIDEO' ? 'VIDEO' : 'AUDIO'
+                  const logStatus = parts[2] || 'ENDED'
+                  const durationSec = Math.max(0, Number.parseInt(parts[3] || '0', 10) || 0)
+                  const isNegative =
+                    logStatus === 'MISSED' ||
+                    logStatus === 'REJECTED' ||
+                    logStatus === 'CANCELLED' ||
+                    logStatus === 'BUSY'
+                  const isMeCall = msg.senderId === currentUser?.id
+
+                  const formatDuration = (sec: number) => {
+                    const m = Math.floor(sec / 60)
+                    const s = sec % 60
+                    return `${m} phút ${s < 10 ? `0${s}` : s} giây`.replace(/^0 phút /, '')
+                  }
+
+                  const statusLabel =
+                    logStatus === 'MISSED'
+                      ? 'Cuộc gọi nhỡ'
+                      : logStatus === 'REJECTED'
+                        ? 'Đã từ chối'
+                        : logStatus === 'CANCELLED'
+                          ? 'Đã hủy'
+                          : logStatus === 'BUSY'
+                            ? 'Người nhận đang bận'
+                            : durationSec > 0
+                              ? formatDuration(durationSec)
+                              : 'Đã kết thúc'
+
+                  return (
+                    <div
+                      id={`msg-${msg.id}`}
+                      key={msg.id}
+                      className={`flex ${isMeCall ? 'justify-end' : 'justify-start'} my-1.5`}
+                    >
+                      <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[var(--teams-surface-muted)] border border-[var(--teams-border)] shadow-xs max-w-xs">
+                        <div
+                          className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 ${
+                            isNegative
+                              ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                              : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        >
+                          {isNegative && logCallType === 'AUDIO' ? (
+                            <PhoneMissed size={17} />
+                          ) : logCallType === 'VIDEO' ? (
+                            <Video size={17} />
+                          ) : (
+                            <Phone size={17} />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold text-[var(--teams-text-primary)]">
+                            {logCallType === 'VIDEO' ? 'Cuộc gọi video' : 'Cuộc gọi thoại'}
+                          </p>
+                          <p
+                            className={`text-[11px] mt-0.5 ${
+                              isNegative
+                                ? 'text-rose-600 dark:text-rose-300'
+                                : 'text-[var(--teams-text-secondary)]'
+                            }`}
+                          >
+                            {statusLabel} • {formatMessageTime(msg.createdAt)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={logCallType === 'VIDEO' ? handleStartVideoCall : handleStartVoiceCall}
+                          disabled={callStatus !== 'IDLE'}
+                          className="px-2.5 py-1 rounded-lg bg-[var(--teams-surface-hover)] hover:bg-[var(--teams-brand)] text-[11px] font-medium text-[var(--teams-brand)] hover:text-white border border-[var(--teams-border)] transition-colors disabled:opacity-50 shrink-0"
+                        >
+                          Gọi lại
+                        </button>
+                      </div>
+                    </div>
+                  )
+                }
+
                 return (
                   <div key={msg.id} className="flex justify-center my-2">
                     <span className="px-3 py-1 rounded-full bg-[#262626] border border-[#363636] text-[11px] text-gray-400">
@@ -1319,13 +1528,13 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             )
 
             return (
-              <div
-                id={`msg-${msg.id}`}
-                key={msg.id}
-                className={`group flex items-end gap-2 transition-all rounded-xl p-1 ${
-                  isMe ? 'justify-end' : 'justify-start'
-                } ${isHighlighted ? 'ring-2 ring-amber-400 bg-amber-500/10' : ''}`}
-              >
+              <React.Fragment key={msg.id}>
+                <div
+                  id={`msg-${msg.id}`}
+                  className={`group flex items-end gap-2 transition-all rounded-xl p-1 ${
+                    isMe ? 'justify-end' : 'justify-start'
+                  } ${isHighlighted ? 'ring-2 ring-amber-400 bg-amber-500/10' : ''}`}
+                >
                 {!isMe && (
                   <div className="h-7 w-7 rounded-full overflow-hidden bg-[#5B5FC7] shrink-0 mb-1">
                     {msg.senderAvatarUrl ? (
@@ -1550,7 +1759,50 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                       msg.content &&
                       (!isFile || (msg.fileName && msg.content !== msg.fileName)) &&
                       (!isImage || (msg.fileName && msg.content !== msg.fileName)) && (
-                        <p className="whitespace-pre-wrap break-words leading-relaxed">{msg.content}</p>
+                        <p className="whitespace-pre-wrap break-words leading-relaxed">
+                          {(() => {
+                            if (!msg.content.includes('@')) return msg.content
+                            const membersForTag =
+                              conversationMembers && conversationMembers.length > 0
+                                ? conversationMembers
+                                : conversation.members || []
+                            const tagTokens = [
+                              '@AI-Assistant',
+                              '@everyone',
+                              '@all',
+                              ...membersForTag.map((m) => `@${m.displayName}`),
+                            ]
+                              .filter((t) => t.length > 1)
+                              .sort((a, b) => b.length - a.length)
+                              .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+                            if (tagTokens.length === 0) return msg.content
+                            const regex = new RegExp(`(${tagTokens.join('|')})`, 'gi')
+                            const parts = msg.content.split(regex)
+                            return parts.map((part, idx) => {
+                              if (!part.startsWith('@')) return part
+                              const lowerPart = part.toLowerCase()
+                              const isMeTagged =
+                                lowerPart === '@everyone' ||
+                                lowerPart === '@all' ||
+                                (currentUser?.displayName &&
+                                  lowerPart === `@${currentUser.displayName.toLowerCase()}`)
+                              return (
+                                <span
+                                  key={idx}
+                                  className={`px-1 py-0.5 rounded font-semibold ${
+                                    isMeTagged
+                                      ? 'bg-amber-400/25 text-amber-200'
+                                      : isMe
+                                        ? 'bg-white/20 text-white'
+                                        : 'bg-[#5B5FC7]/30 text-[#c4c8ff]'
+                                  }`}
+                                >
+                                  {part}
+                                </span>
+                              )
+                            })
+                          })()}
+                        </p>
                       )
                     )}
 
@@ -1604,67 +1856,67 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                     </div>
                   )}
 
-                  {/* Trạng thái Đã xem / Chưa xem (Read Receipts) */}
-                  {msgReaders.length > 0 && (
-                    <div
-                      className={`mt-1 flex items-center gap-1.5 text-[11px] text-gray-400 select-none ${
-                        isMe ? 'justify-end' : 'justify-start'
-                      }`}
-                      title={`Đã xem bởi: ${msgReaders.map((r) => r.displayName).join(', ')}`}
-                    >
-                      {isMe && (
-                        <span className="inline-flex items-center gap-0.5 text-[#9ba0ff] font-medium">
-                          <CheckCheck size={13} />
-                          <span>
-                            {conversation.type === 'GROUP' && msgReaders.length > 1
-                              ? `Đã xem (${msgReaders.length})`
-                              : 'Đã xem'}
-                          </span>
-                        </span>
-                      )}
-                      <div className="flex items-center -space-x-1">
-                        {msgReaders.slice(0, 5).map((reader) => {
-                          const avatarSrc = resolveFileUrl(reader.avatarUrl)
-                          return (
-                            <div
-                              key={reader.userId}
-                              title={`Đã xem bởi ${reader.displayName}`}
-                              className="h-4 w-4 rounded-full overflow-hidden bg-[#5B5FC7] ring-1 ring-[#1b1a19] flex items-center justify-center text-[9px] font-bold text-white shrink-0"
-                            >
-                              {avatarSrc ? (
-                                <img
-                                  src={avatarSrc}
-                                  alt={reader.displayName}
-                                  className="h-full w-full object-cover"
-                                />
-                              ) : (
-                                (reader.displayName || 'U').charAt(0).toUpperCase()
-                              )}
-                            </div>
-                          )
-                        })}
-                        {msgReaders.length > 5 && (
-                          <span className="pl-1.5 text-[10px] font-semibold text-gray-400">
-                            +{msgReaders.length - 5}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {showUnreadIndicator && (
-                    <div
-                      className="mt-1 flex items-center justify-end gap-1 text-[11px] text-gray-400 select-none"
-                      title="Tin nhắn đã gửi thành công, người nhận chưa mở xem"
-                    >
-                      <Check size={12} className="text-gray-400" />
-                      <span>Chưa xem</span>
-                    </div>
-                  )}
                 </div>
 
                 {!isMe && quickActionToolbar}
               </div>
+
+              {/* Trạng thái Đã xem / Chưa xem (luôn căn lề phải) */}
+              {msgReaders.length > 0 && (
+                <div
+                  className="mt-0.5 mb-1 flex items-center justify-end gap-1.5 pr-1 text-[11px] text-gray-400 select-none"
+                  title={`Đã xem bởi: ${msgReaders.map((r) => r.displayName).join(', ')}`}
+                >
+                  {isMe && (
+                    <span className="inline-flex items-center gap-0.5 text-[#9ba0ff] font-medium">
+                      <CheckCheck size={13} />
+                      <span>
+                        {conversation.type === 'GROUP' && msgReaders.length > 1
+                          ? `Đã xem (${msgReaders.length})`
+                          : 'Đã xem'}
+                      </span>
+                    </span>
+                  )}
+                  <div className="flex items-center -space-x-1">
+                    {msgReaders.slice(0, 5).map((reader) => {
+                      const avatarSrc = resolveFileUrl(reader.avatarUrl)
+                      return (
+                        <div
+                          key={reader.userId}
+                          title={`Đã xem bởi ${reader.displayName}`}
+                          className="h-4 w-4 rounded-full overflow-hidden bg-[#5B5FC7] ring-1 ring-[#1b1a19] flex items-center justify-center text-[9px] font-bold text-white shrink-0"
+                        >
+                          {avatarSrc ? (
+                            <img
+                              src={avatarSrc}
+                              alt={reader.displayName}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            (reader.displayName || 'U').charAt(0).toUpperCase()
+                          )}
+                        </div>
+                      )
+                    })}
+                    {msgReaders.length > 5 && (
+                      <span className="pl-1.5 text-[10px] font-semibold text-gray-400">
+                        +{msgReaders.length - 5}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {showUnreadIndicator && (
+                <div
+                  className="mt-0.5 mb-1 flex items-center justify-end gap-1 pr-1 text-[11px] text-gray-400 select-none"
+                  title="Tin nhắn đã gửi thành công, người nhận chưa mở xem"
+                >
+                  <Check size={12} className="text-gray-400" />
+                  <span>Chưa xem</span>
+                </div>
+              )}
+              </React.Fragment>
             )
           })
           })()
@@ -1826,7 +2078,49 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           onSelect={handleSelectSmartReply}
         />
 
-        <form onSubmit={handleSend} className="flex items-center gap-2">
+        <form onSubmit={handleSend} className="relative flex items-center gap-2">
+          {mentionQuery && filteredMentionOptions.length > 0 && (
+            <div className="absolute bottom-full left-0 mb-2 w-80 max-w-full rounded-xl bg-[#25242c] border border-[#3d3c49] shadow-2xl overflow-hidden z-40">
+              <div className="px-3 py-1.5 text-[11px] font-semibold text-gray-400 border-b border-[#34333e]">
+                Nhắc tên thành viên (@)
+              </div>
+              <div className="max-h-52 overflow-y-auto py-1">
+                {filteredMentionOptions.map((opt, idx) => {
+                  const avatarSrc = resolveFileUrl(opt.avatarUrl ?? undefined)
+                  const isActive = idx === mentionSelectedIndex
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        handleSelectMention(opt)
+                      }}
+                      className={`w-full px-3 py-2 flex items-center gap-2.5 text-left transition-colors ${
+                        isActive ? 'bg-[#5B5FC7]/35 text-white' : 'text-gray-200 hover:bg-[#31303b]'
+                      }`}
+                    >
+                      <div className="h-7 w-7 rounded-full overflow-hidden bg-[#5B5FC7] flex items-center justify-center text-xs font-bold text-white shrink-0">
+                        {opt.id === '__ai__' ? (
+                          <Bot size={15} />
+                        ) : avatarSrc ? (
+                          <img src={avatarSrc} alt={opt.label} className="h-full w-full object-cover" />
+                        ) : (
+                          opt.label.charAt(0).toUpperCase()
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold truncate">@{opt.label}</p>
+                        {opt.subtitle && (
+                          <p className="text-[11px] text-gray-400 truncate">{opt.subtitle}</p>
+                        )}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
           <div
             className={`relative flex-1 flex items-center bg-[#181818] border rounded-xl px-4 py-2 transition-colors ${
               isImportant
@@ -1881,7 +2175,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                   focusMessageInput()
                 }}
                 disabled={isAiSending || isSending || !!selectedFile}
-                className="inline-flex items-center gap-1 rounded-md bg-[#5B5FC7]/20 px-2 py-1 text-[11px] font-semibold text-[#b8baff] hover:bg-[#5B5FC7]/35 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-md bg-[var(--teams-brand)]/15 px-2 py-1 text-[11px] font-semibold text-[var(--teams-brand)] dark:text-[#b8baff] hover:bg-[var(--teams-brand)]/25 disabled:opacity-50 transition-colors"
                 title="Hỏi AI về cuộc trò chuyện"
               >
                 <Sparkles size={14} />

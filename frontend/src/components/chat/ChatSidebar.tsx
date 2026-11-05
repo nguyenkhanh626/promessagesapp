@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { BookUser, ChevronDown, Edit, QrCode, Search, User as UserIcon, UserPlus, Users, X } from 'lucide-react'
+import { ChevronDown, Edit, Search, User as UserIcon, UserPlus, Users, X } from 'lucide-react'
 import type { Conversation, UserPresenceStatus } from '../../types/chat'
 import type { User } from '../../types/auth'
 import { STATUS_CONFIG } from './UserDirectoryModal'
@@ -11,8 +11,8 @@ interface ChatSidebarProps {
   isLoadingConversations?: boolean
   onSelectConversation: (conversation: Conversation) => void
   onStartDirectChat: (targetUser: User) => void
-  onOpenCreateGroup: () => void
-  onOpenDirectory: () => void
+  onOpenCreateGroup?: () => void
+  onOpenDirectory?: () => void
   onOpenAddFriend?: () => void
   pendingFriendRequestsCount?: number
   onCloseMobileSidebar?: () => void
@@ -31,9 +31,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onSelectConversation,
   onStartDirectChat,
   onOpenCreateGroup,
-  onOpenDirectory,
   onOpenAddFriend,
-  pendingFriendRequestsCount = 0,
   onCloseMobileSidebar,
   currentUserStatus,
   onChangeMyStatus,
@@ -78,38 +76,17 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white tracking-wide">Trò chuyện</h2>
           <div className="flex items-center gap-1">
-            {onOpenAddFriend && (
+            {onOpenCreateGroup && (
               <button
                 type="button"
-                onClick={onOpenAddFriend}
-                className="relative h-8 px-2 rounded-lg flex items-center gap-1 text-xs font-semibold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 transition-colors"
-                title="Kết bạn qua Mã QR / Mã giới thiệu"
+                onClick={onOpenCreateGroup}
+                className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap text-indigo-300 bg-[#5B5FC7]/20 hover:bg-[#5B5FC7]/30 border border-[#5B5FC7]/40 transition-colors"
+                title="Tạo nhóm chat mới"
               >
-                <QrCode size={14} />
-                <span>Kết bạn</span>
-                {pendingFriendRequestsCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-[10px] font-bold text-white flex items-center justify-center shadow">
-                    {pendingFriendRequestsCount}
-                  </span>
-                )}
+                <Users size={14} />
+                <span>Tạo nhóm</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={onOpenDirectory}
-              className="h-8 w-8 rounded-lg flex items-center justify-center text-gray-300 hover:text-white hover:bg-[#383838] transition-colors"
-              title="Danh bạ bạn bè"
-            >
-              <BookUser size={17} />
-            </button>
-            <button
-              type="button"
-              onClick={onOpenCreateGroup}
-              className="h-8 w-8 rounded-lg flex items-center justify-center text-indigo-300 bg-[#5B5FC7]/20 hover:bg-[#5B5FC7]/30 border border-[#5B5FC7]/40 transition-colors"
-              title="Tạo nhóm chat mới"
-            >
-              <Users size={16} />
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -309,7 +286,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           <div className="p-6 text-center text-gray-500 text-xs">
             <UserIcon size={32} className="mx-auto mb-2 opacity-40" />
             <p>Chưa có cuộc trò chuyện nào.</p>
-            <p className="mt-1">Nhấn "Tạo nhóm", mở "Danh bạ" hoặc biểu tượng cây bút để bắt đầu!</p>
+            <p className="mt-1">Nhấn "Tạo nhóm" hoặc biểu tượng cây bút để bắt đầu!</p>
           </div>
         ) : (
           filteredConversations.map((conv) => {

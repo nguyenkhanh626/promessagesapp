@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, CircleHelp, KeyRound, Search, UserRound, LogOut, Moon, Sun } from 'lucide-react'
+import { ChevronDown, CircleHelp, KeyRound, UserRound, LogOut, Moon, Sun } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { resolveFileUrl } from '../config/runtimeConfig'
 import { useAuth } from '../context/AuthContext'
@@ -22,23 +22,10 @@ const STATUS_DOT_CLASS: Record<UserPresenceStatus, string> = {
 
 export function TopHeader() {
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false)
-  const searchRef = useRef<HTMLInputElement>(null)
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const { user, myStatus, updateMyStatus, logout } = useAuth()
   const { isDark, toggleTheme } = useTheme()
-
-  useEffect(() => {
-    function handleShortcut(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'e') {
-        event.preventDefault()
-        searchRef.current?.focus()
-      }
-    }
-
-    window.addEventListener('keydown', handleShortcut)
-    return () => window.removeEventListener('keydown', handleShortcut)
-  }, [])
 
   useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
@@ -77,17 +64,6 @@ export function TopHeader() {
         </span>
         <span>ProMessages</span>
       </Link>
-
-      <label className="global-search">
-        <Search size={18} strokeWidth={1.8} aria-hidden="true" />
-        <input
-          ref={searchRef}
-          type="search"
-          placeholder="Tìm kiếm (Ctrl + E)"
-          aria-label="Tìm kiếm"
-        />
-        <kbd>Ctrl E</kbd>
-      </label>
 
       <div className="header-actions">
         <button

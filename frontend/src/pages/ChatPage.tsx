@@ -125,6 +125,34 @@ export const ChatPage: React.FC = () => {
     }
   }, [searchParams, setSearchParams])
 
+  // Tự động mở đúng đoạn chat & cuộn tới tin nhắn được @tag khi nhảy từ tab Hoạt động
+  const pendingJumpRef = useRef<{ conversationId: string; messageId?: string } | null>(null)
+  useEffect(() => {
+    const targetConvId = searchParams.get('conversationId')
+    const targetMsgId = searchParams.get('messageId') || undefined
+    if (!targetConvId) return
+    pendingJumpRef.current = { conversationId: targetConvId, messageId: targetMsgId }
+    const nextParams = new URLSearchParams(searchParams)
+    nextParams.delete('conversationId')
+    nextParams.delete('messageId')
+    setSearchParams(nextParams, { replace: true })
+  }, [searchParams, setSearchParams])
+
+  useEffect(() => {
+    const pending = pendingJumpRef.current
+    if (!pending || conversations.length === 0) return
+    const targetConv = conversations.find((c) => c.id === pending.conversationId)
+    if (!targetConv) return
+    if (activeConversation?.id !== targetConv.id) {
+      setActiveConversation(targetConv)
+    } else if (pending.messageId && !isLoadingMedia && messages.length > 0) {
+      setJumpToMessageId(pending.messageId)
+      pendingJumpRef.current = null
+    } else if (!pending.messageId) {
+      pendingJumpRef.current = null
+    }
+  }, [conversations, activeConversation?.id, isLoadingMedia, messages.length])
+
   const activeConversationIdRef = useRef<string | null>(null)
   activeConversationIdRef.current = activeConversation?.id || null
   const conversationsRef = useRef<Conversation[]>([])
@@ -344,12 +372,30 @@ export const ChatPage: React.FC = () => {
         }))
       }
 
+      const formatCallLogPreview = (raw: string) => {
+        const [, type, status, secStr] = raw.split('|')
+        const prefix = type === 'VIDEO' ? 'Cuộc gọi video' : 'Cuộc gọi thoại'
+        const sec = Number.parseInt(secStr || '0', 10) || 0
+        if (status === 'MISSED') return `${prefix} nhỡ`
+        if (status === 'REJECTED') return `${prefix} bị từ chối`
+        if (status === 'CANCELLED') return `${prefix} đã hủy`
+        if (status === 'BUSY') return `${prefix} (đang bận)`
+        if (sec > 0) {
+          const m = Math.floor(sec / 60)
+          const s = sec % 60
+          return `${prefix} • ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+        }
+        return `${prefix} đã kết thúc`
+      }
+
       const basePreview =
         newMsg.messageType === 'IMAGE'
           ? `📷 [Hình ảnh] ${newMsg.content}`
           : newMsg.messageType === 'FILE'
             ? `📎 [Tệp] ${newMsg.fileName || newMsg.content}`
-            : newMsg.content
+            : newMsg.content?.startsWith('CALL_LOG|')
+              ? formatCallLogPreview(newMsg.content)
+              : newMsg.content
       const previewText = newMsg.important ? `❗ ${basePreview}` : basePreview
 
       const alreadyInList = conversationsRef.current.some((c) => c.id === newMsg.conversationId)

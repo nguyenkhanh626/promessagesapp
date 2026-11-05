@@ -358,6 +358,9 @@ export const FriendsAndQrModal: React.FC<FriendsAndQrModalProps> = ({
   }
 
   const handleRemoveFriend = async (friend: User) => {
+    if (!window.confirm(`Bạn có chắc muốn hủy kết bạn với ${friend.displayName}?`)) {
+      return
+    }
     try {
       await friendService.removeFriend(friend.id)
       await loadFriends(friendQuery, friendStatusFilter)

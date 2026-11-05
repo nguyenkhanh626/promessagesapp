@@ -4,13 +4,10 @@ import {
   PhoneIncoming,
   PhoneOutgoing,
   PhoneMissed,
-  Clock,
   RefreshCw,
   Search,
   Video,
   Users,
-  Timer,
-  BarChart3,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useCall } from '../context/CallContext'
@@ -207,106 +204,62 @@ export const CallsPage: React.FC = () => {
   }
 
   return (
-    <div className="flex h-full w-full flex-col bg-[#181818] text-white">
-      {/* Header trang Cuộc gọi */}
-      <header className="flex h-16 items-center justify-between border-b border-[#383838] bg-[#201f1f] px-6 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#5B5FC7]/20 text-[#7f85f5]">
-            <Phone size={22} />
-          </div>
-          <div>
-            <h1 className="text-base font-bold text-white">Lịch sử & Thống kê Cuộc gọi</h1>
-            <p className="text-xs text-gray-400">Quản lý cuộc gọi 1-1 và cuộc họp nhóm WebRTC</p>
-          </div>
+    <div className="flex h-full w-full flex-col bg-[var(--teams-canvas-bg)] text-[var(--teams-text-primary)]">
+      {/* Header gọn nhẹ */}
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--teams-border)] px-6 py-4 shrink-0">
+        <div>
+          <h1 className="text-lg font-semibold">Cuộc gọi</h1>
+          <p className="text-xs text-[var(--teams-text-muted)] mt-0.5">
+            {stats?.totalCalls ?? safeHistory.length} cuộc gọi
+            {' • '}
+            {stats?.missedCalls ?? 0} nhỡ
+            {' • '}
+            {stats?.groupCalls ?? 0} nhóm
+            {' • '}
+            {formatDuration(stats?.totalDurationSeconds ?? 0)}
+          </p>
         </div>
 
         <button
           type="button"
           onClick={loadData}
           disabled={isLoading}
-          className="flex h-9 items-center gap-2 rounded-lg bg-[#292929] px-3 text-xs font-semibold text-gray-300 hover:bg-[#383838] hover:text-white transition-colors"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--teams-border)] px-3 text-xs font-medium text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] hover:text-[var(--teams-text-primary)] transition-colors"
         >
-          <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-          Làm mới
+          <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
+          <span>Làm mới</span>
         </button>
       </header>
 
-      {/* Thẻ thống kê nhanh (KPI Cards) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 border-b border-[#383838] bg-[#1c1c1e] px-6 py-4 shrink-0">
-        <div className="rounded-xl border border-[#2f2f35] bg-[#242428] p-3.5 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">Tổng cuộc gọi</p>
-            <p className="text-xl font-bold text-white mt-1">{stats?.totalCalls ?? safeHistory.length}</p>
-          </div>
-          <div className="h-10 w-10 rounded-xl bg-[#5B5FC7]/20 text-[#8b90f8] flex items-center justify-center">
-            <BarChart3 size={20} />
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-[#2f2f35] bg-[#242428] p-3.5 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">Cuộc gọi nhỡ</p>
-            <p className="text-xl font-bold text-rose-400 mt-1">{stats?.missedCalls ?? 0}</p>
-          </div>
-          <div className="h-10 w-10 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center">
-            <PhoneMissed size={20} />
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-[#2f2f35] bg-[#242428] p-3.5 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">Cuộc họp nhóm</p>
-            <p className="text-xl font-bold text-purple-300 mt-1">{stats?.groupCalls ?? 0}</p>
-          </div>
-          <div className="h-10 w-10 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center">
-            <Users size={20} />
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-[#2f2f35] bg-[#242428] p-3.5 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">Tổng thời lượng</p>
-            <p className="text-lg font-bold text-emerald-300 mt-1 font-mono">
-              {formatDuration(stats?.totalDurationSeconds ?? 0)}
-            </p>
-          </div>
-          <div className="h-10 w-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
-            <Timer size={20} />
-          </div>
-        </div>
-      </div>
-
-      {/* Bộ lọc Loại + Trạng thái & Tìm kiếm */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#383838] bg-[#201f1f]/60 px-6 py-3 shrink-0">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Bộ lọc & Tìm kiếm */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--teams-border)] px-6 py-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
               { key: 'ALL', label: 'Tất cả' },
               { key: 'AUDIO', label: 'Thoại' },
               { key: 'VIDEO', label: 'Video' },
-              { key: 'GROUP', label: 'Cuộc họp nhóm' },
+              { key: 'GROUP', label: 'Nhóm' },
             ] as const
           ).map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => setTypeFilter(tab.key)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 typeFilter === tab.key
-                  ? 'bg-[#5B5FC7] text-white'
-                  : 'bg-[#262626] text-gray-400 hover:text-white hover:bg-[#333]'
+                  ? 'bg-[var(--teams-brand)] text-white'
+                  : 'text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] hover:text-[var(--teams-text-primary)]'
               }`}
             >
               {tab.label}
             </button>
           ))}
 
-          <div className="h-5 w-[1px] bg-[#383838] mx-1 hidden sm:block" />
-
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            className="h-8 rounded-lg border border-[#383838] bg-[#181818] px-2.5 text-xs text-gray-200 focus:border-[#5B5FC7] focus:outline-none"
+            className="ml-1 h-7 rounded-md border border-[var(--teams-border)] bg-[var(--teams-input-bg)] px-2 text-xs text-[var(--teams-text-primary)] focus:border-[var(--teams-brand)] focus:outline-none"
             aria-label="Lọc theo trạng thái cuộc gọi"
           >
             <option value="ALL">Mọi trạng thái</option>
@@ -316,32 +269,32 @@ export const CallsPage: React.FC = () => {
           </select>
         </div>
 
-        <div className="relative w-64">
-          <Search size={15} className="absolute left-3 top-2.5 text-gray-500" />
+        <div className="relative w-56">
+          <Search size={14} className="absolute left-2.5 top-2 text-[var(--teams-text-muted)]" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm theo tên hoặc nhóm..."
-            className="h-9 w-full rounded-lg border border-[#383838] bg-[#181818] pl-9 pr-3 text-xs text-white placeholder-gray-500 focus:border-[#5B5FC7] focus:outline-none"
+            placeholder="Tìm theo tên..."
+            className="h-8 w-full rounded-md border border-[var(--teams-border)] bg-[var(--teams-input-bg)] pl-8 pr-3 text-xs text-[var(--teams-text-primary)] placeholder-[var(--teams-text-muted)] focus:border-[var(--teams-brand)] focus:outline-none"
           />
         </div>
       </div>
 
       {/* Danh sách các cuộc gọi */}
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto px-6 py-4">
         {filteredHistory.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center text-center text-gray-500">
-            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#383838] bg-[#222] text-gray-400">
-              <Phone size={28} />
-            </div>
-            <p className="text-sm font-semibold text-gray-300">Không có lịch sử cuộc gọi nào</p>
-            <p className="text-xs text-gray-500 max-w-xs mt-1">
-              Các cuộc gọi 1-1 và cuộc họp nhóm WebRTC sẽ được tự động ghi nhận tại đây.
+          <div className="py-16 text-center">
+            <Phone size={28} className="mx-auto mb-2.5 text-[var(--teams-text-muted)] opacity-60" />
+            <p className="text-sm font-medium text-[var(--teams-text-secondary)]">
+              Không có lịch sử cuộc gọi nào
+            </p>
+            <p className="text-xs text-[var(--teams-text-muted)] mt-1">
+              Các cuộc gọi 1-1 và cuộc họp nhóm sẽ hiển thị tại đây.
             </p>
           </div>
         ) : (
-          <div className="space-y-2 max-w-5xl mx-auto">
+          <div className="mx-auto max-w-3xl divide-y divide-[var(--teams-border)] rounded-lg border border-[var(--teams-border)] bg-[var(--teams-surface)] overflow-hidden">
             {filteredHistory.map((item) => {
               const { isGroup, isCaller, displayName, avatarUrl, isMissedOrFailed } = getCallMeta(item)
               const statusBadge = getStatusLabel(item, isCaller)
@@ -349,96 +302,68 @@ export const CallsPage: React.FC = () => {
               return (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-4 rounded-xl border border-[#2e2e2e] bg-[#201f1f] p-4 transition-all hover:border-[#3d3d3d] hover:bg-[#252525]"
+                  className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[var(--teams-surface-hover)]"
                 >
-                  <div className="flex items-center gap-4 min-w-0">
-                    {/* Avatar người tham gia / Nhóm */}
-                    <div
-                      className={`relative h-11 w-11 shrink-0 overflow-hidden rounded-full border-2 flex items-center justify-center font-bold text-sm text-white shadow-md ${
-                        isGroup
-                          ? 'border-[#5B5FC7]/60 bg-[#5B5FC7]/25 text-[#9EA2F3]'
-                          : 'border-[#383838] bg-[#2a2b36]'
-                      }`}
-                    >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-[var(--teams-brand)]/15 text-[var(--teams-brand)] flex items-center justify-center font-semibold text-xs">
                       {isGroup ? (
-                        <Users size={20} />
+                        <Users size={17} />
                       ) : avatarUrl ? (
                         <img src={avatarUrl} alt={displayName} className="h-full w-full object-cover" />
                       ) : (
-                        <span className="text-[#a5b4fc]">{getInitials(displayName)}</span>
+                        getInitials(displayName)
                       )}
                     </div>
 
-                    {/* Chi tiết người gọi & Phân loại cuộc gọi */}
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <h4 className="text-sm font-bold text-white truncate">{displayName}</h4>
+                        <h4 className="text-sm font-medium truncate">{displayName}</h4>
                         {isGroup && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#5B5FC7]/20 px-2 py-0.5 text-[10px] font-semibold text-[#9EA2F3] border border-[#5B5FC7]/30 shrink-0">
-                            Nhóm {item.participantCount ? `• ${item.participantCount} người` : ''}
+                          <span className="text-[11px] text-[var(--teams-text-muted)] shrink-0">
+                            • Nhóm{item.participantCount ? ` (${item.participantCount})` : ''}
                           </span>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-gray-400 mt-1">
-                        {/* Nhãn loại cuộc gọi (Video hoặc Thoại) */}
-                        {item.callType === 'VIDEO' ? (
-                          <span className="inline-flex items-center gap-1 text-purple-400 font-semibold bg-purple-500/10 px-2 py-0.5 rounded">
-                            <Video size={12} />
-                            Video
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-sky-400 font-medium bg-sky-500/10 px-2 py-0.5 rounded">
-                            <Phone size={12} />
-                            Thoại
-                          </span>
-                        )}
-
-                        {/* Nhãn phân loại trạng thái */}
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded ${statusBadge.cls}`}>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--teams-text-secondary)] mt-0.5">
+                        <span className="inline-flex items-center gap-1">
                           {statusBadge.icon}
-                          {statusBadge.label}
+                          <span className={isMissedOrFailed ? 'text-rose-500 font-medium' : ''}>
+                            {statusBadge.label}
+                          </span>
                         </span>
-
                         <span>•</span>
-
-                        <span className="flex items-center gap-1 text-gray-400">
-                          <Clock size={11} />
-                          {formatCallTime(item.createdAt)}
-                        </span>
-
+                        <span>{item.callType === 'VIDEO' ? 'Video' : 'Thoại'}</span>
                         <span>•</span>
-
-                        <span
-                          className={
-                            isMissedOrFailed ? 'text-gray-500' : 'text-gray-300 font-medium font-mono'
-                          }
-                        >
-                          {isMissedOrFailed ? '00:00' : formatDuration(item.durationSeconds)}
-                        </span>
+                        <span>{formatCallTime(item.createdAt)}</span>
+                        {!isMissedOrFailed && (
+                          <>
+                            <span>•</span>
+                            <span className="font-mono">{formatDuration(item.durationSeconds)}</span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  {/* Nút gọi lại 1-click (Thoại & Video) */}
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => handleQuickCall(item, 'AUDIO')}
                       disabled={callStatus !== 'IDLE'}
-                      className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#292929] hover:bg-[#5B5FC7] text-gray-300 hover:text-white transition-all disabled:opacity-40 shadow-sm active:scale-95"
+                      className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--teams-text-secondary)] hover:bg-[var(--teams-brand)] hover:text-white transition-colors disabled:opacity-40"
                       title={isGroup ? `Gọi thoại nhóm ${displayName}` : `Gọi thoại lại cho ${displayName}`}
                     >
-                      <Phone size={16} />
+                      <Phone size={15} />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleQuickCall(item, 'VIDEO')}
                       disabled={callStatus !== 'IDLE'}
-                      className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#292929] hover:bg-emerald-600 text-gray-300 hover:text-white transition-all disabled:opacity-40 shadow-sm active:scale-95"
+                      className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--teams-text-secondary)] hover:bg-[var(--teams-brand)] hover:text-white transition-colors disabled:opacity-40"
                       title={isGroup ? `Họp video nhóm ${displayName}` : `Gọi video lại cho ${displayName}`}
                     >
-                      <Video size={16} />
+                      <Video size={15} />
                     </button>
                   </div>
                 </div>
