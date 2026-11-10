@@ -99,8 +99,8 @@ export function AiAssistantPage() {
   const isHealthy = health?.healthy === true
 
   return (
-    <section className="mx-auto flex h-full min-h-[560px] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-[var(--teams-border)] bg-[var(--teams-surface)] text-[var(--teams-text-primary)] shadow-sm">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--teams-border)] bg-[var(--teams-surface)] px-5 py-4">
+    <section className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col overflow-hidden rounded-xl max-md:rounded-none border max-md:border-0 border-[var(--teams-border)] bg-[var(--teams-surface)] text-[var(--teams-text-primary)] shadow-sm">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--teams-border)] bg-[var(--teams-surface)] px-4 sm:px-5 py-3 sm:py-4">
         <div className="flex items-center gap-3">
           <div className="grid h-11 w-11 place-items-center rounded-xl bg-[var(--teams-brand)]/15 text-[var(--teams-brand)] dark:text-[#9ea2ff]">
             <Sparkles size={22} aria-hidden="true" />
@@ -201,7 +201,7 @@ export function AiAssistantPage() {
           maxLength={4000}
           rows={2}
           placeholder="Nhập câu hỏi cho trợ lý AI..."
-          className="min-h-12 flex-1 resize-none rounded-lg border border-[var(--teams-border-strong)] bg-[var(--teams-input-bg)] px-4 py-3 text-sm text-[var(--teams-text-primary)] placeholder:text-[var(--teams-text-muted)] outline-none transition focus:border-[var(--teams-brand)] focus:ring-2 focus:ring-[var(--teams-brand)]/20"
+          className="min-h-12 flex-1 resize-none rounded-lg border border-[var(--teams-border-strong)] bg-[var(--teams-input-bg)] px-4 py-3 text-base sm:text-sm text-[var(--teams-text-primary)] placeholder:text-[var(--teams-text-muted)] outline-none transition focus:border-[var(--teams-brand)] focus:ring-2 focus:ring-[var(--teams-brand)]/20"
         />
         <button
           type="submit"

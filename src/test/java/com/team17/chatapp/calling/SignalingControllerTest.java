@@ -2,7 +2,9 @@ package com.team17.chatapp.calling;
 
 import com.team17.chatapp.calling.service.CallService;
 import com.team17.chatapp.auth.repository.UserRepository;
+import com.team17.chatapp.chat.repository.ConversationMemberRepository;
 import com.team17.chatapp.controller.SignalingController;
+import com.team17.chatapp.exception.AppException;
 import com.team17.chatapp.websocket.dto.SignalMessage;
 import com.team17.chatapp.websocket.dto.SignalType;
 import com.team17.chatapp.websocket.service.UserSessionRegistry;
@@ -14,13 +16,17 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.security.Principal;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -372,11 +378,66 @@ class SignalingControllerTest {
 
         when(callService.getCallStats("user-sender")).thenReturn(mockStats);
 
-        var response = signalingController.getCallStats("user-sender");
+        var response = signalingController.getCallStats("user-sender", principal);
 
         assertEquals(200, response.getStatusCode().value());
         assertNotNull(response.getBody());
         assertEquals(5L, response.getBody().getData().getTotalCalls());
         assertEquals(2L, response.getBody().getData().getGroupCalls());
+    }
+
+    @Test
+    @DisplayName("handleP2PSignal -> Ghi đè senderId giả mạo bằng principal và bỏ qua nếu principal null")
+    void handleP2PSignal_OverwritesSpoofedSenderAndIgnoresNullPrincipal() {
+        SignalMessage spoofedMsg = SignalMessage.builder()
+                .type(SignalType.CALL_INVITE)
+                .senderId("spoofed-attacker")
+                .receiverId("user-callee")
+                .roomId("room-123")
+                .build();
+
+        signalingController.handleP2PSignal(spoofedMsg, null);
+        verify(messagingTemplate, never()).convertAndSendToUser(anyString(), anyString(), any());
+
+        when(callService.isUserInCall("user-callee")).thenReturn(false);
+        signalingController.handleP2PSignal(spoofedMsg, principal);
+
+        assertEquals("user-sender", spoofedMsg.getSenderId());
+        verify(callService).initiateCall(eq("user-sender"), eq("user-callee"), eq("room-123"), any());
+    }
+
+    @Test
+    @DisplayName("GET /api/call/stats/{userId} và /history/{userId} -> Từ chối 403 khi truy cập userId của người khác")
+    void getCallStatsAndHistory_ForbiddenForOtherUser() {
+        AppException statsEx = assertThrows(
+                AppException.class,
+                () -> signalingController.getCallStats("other-user", principal)
+        );
+        assertEquals(HttpStatus.FORBIDDEN, statsEx.getStatus());
+
+        AppException historyEx = assertThrows(
+                AppException.class,
+                () -> signalingController.getCallHistory("other-user", null, null, principal)
+        );
+        assertEquals(HttpStatus.FORBIDDEN, historyEx.getStatus());
+    }
+
+    @Test
+    @DisplayName("GET /api/call/rooms/{roomId}/participants -> Từ chối 403 nếu không phải thành viên phòng")
+    void getRoomParticipants_ForbiddenForNonMember() {
+        ConversationMemberRepository memberRepo = org.mockito.Mockito.mock(ConversationMemberRepository.class);
+        ReflectionTestUtils.setField(signalingController, "conversationMemberRepository", memberRepo);
+
+        UUID roomId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Principal uuidPrincipal = userId::toString;
+
+        when(memberRepo.existsByConversationIdAndUserId(roomId, userId)).thenReturn(false);
+
+        AppException ex = assertThrows(
+                AppException.class,
+                () -> signalingController.getRoomParticipants(roomId.toString(), uuidPrincipal)
+        );
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
     }
 }

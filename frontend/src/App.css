@@ -1,5 +1,6 @@
 .teams-app {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--teams-app-bg);
   color: var(--teams-text-primary);
 }
@@ -311,7 +312,9 @@ html[data-theme='dark'] .global-search kbd {
 .teams-workspace {
   display: flex;
   height: calc(100vh - 64px);
+  height: calc(100dvh - 64px);
   min-height: calc(100vh - 64px);
+  min-height: calc(100dvh - 64px);
 }
 
 .activity-bar {
@@ -391,6 +394,7 @@ html[data-theme='light'] .activity-link.active {
   min-width: 0;
   flex: 1;
   height: calc(100vh - 64px);
+  height: calc(100dvh - 64px);
   padding: 24px;
   overflow-y: auto;
   background: var(--teams-app-bg);
@@ -449,14 +453,17 @@ html[data-theme='light'] .page-placeholder .eyebrow {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 768px) {
   .top-header {
-    height: 58px;
+    height: calc(54px + env(safe-area-inset-top));
     gap: 10px;
-    padding: 0 12px;
+    padding: env(safe-area-inset-top) 12px 0 12px;
   }
 
-  .brand > span:last-child,
+  .brand {
+    font-size: 16px;
+  }
+
   .help-button,
   .global-search kbd {
     display: none;
@@ -471,24 +478,72 @@ html[data-theme='light'] .page-placeholder .eyebrow {
     gap: 4px;
   }
 
-  .teams-workspace,
+  .account-menu {
+    width: min(282px, calc(100vw - 24px));
+    right: 0;
+  }
+
+  .teams-workspace {
+    flex-direction: column;
+    height: calc(100dvh - 54px - env(safe-area-inset-top));
+    min-height: calc(100dvh - 54px - env(safe-area-inset-top));
+  }
+
   .page-content {
-    height: calc(100vh - 58px);
-    min-height: calc(100vh - 58px);
+    order: 1;
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    padding: 12px;
   }
 
   .activity-bar {
-    width: 58px;
-    flex-basis: 58px;
+    order: 2;
+    width: 100%;
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: space-around;
+    align-items: stretch;
+    border-right: 0;
+    border-top: 1px solid var(--teams-border);
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom)) 4px;
+    z-index: 25;
+  }
+
+  .activity-items {
+    flex-direction: row;
+    justify-content: space-around;
+    gap: 2px;
   }
 
   .activity-link {
-    width: 52px;
-    min-height: 52px;
-    font-size: 9px;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 2px;
+    gap: 2px;
+    font-size: 10px;
   }
 
-  .page-content {
-    padding: 12px;
+  .activity-link span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .activity-link.active::before {
+    top: 0;
+    bottom: auto;
+    left: 20%;
+    right: 20%;
+    width: auto;
+    height: 2.5px;
+    border-radius: 0 0 3px 3px;
+  }
+
+  .activity-settings {
+    display: none;
   }
 }

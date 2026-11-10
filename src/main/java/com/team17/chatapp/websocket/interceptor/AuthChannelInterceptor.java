@@ -9,6 +9,7 @@ import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.stereotype.Component;
 
@@ -45,13 +46,6 @@ public class AuthChannelInterceptor implements ChannelInterceptor {
                 } else {
                     log.warn("❌ [STOMP Auth] Token JWT không hợp lệ hoặc đã hết hạn");
                 }
-            } else {
-                // Hỗ trợ truyền header đơn giản "token" hoặc "user" cho môi trường test/dev PoC
-                String userHeader = accessor.getFirstNativeHeader("user");
-                if (userHeader != null && !userHeader.isBlank()) {
-                    username = userHeader;
-                    log.info("🧪 [STOMP Auth Dev Mode] Đăng nhập bằng Dev User Header: {}", username);
-                }
             }
 
             if (username != null && !username.isBlank()) {
@@ -59,7 +53,8 @@ public class AuthChannelInterceptor implements ChannelInterceptor {
                 accessor.setUser(principal);
                 log.info("✅ [STOMP Auth] Xác thực thành công Principal cho user: '{}'", username);
             } else {
-                log.warn("⚠️ [STOMP Auth] Kết nối STOMP không có Authorization Header hợp lệ (sẽ coi là Guest/Anonymous)");
+                log.warn("❌ [STOMP Auth] Từ chối kết nối STOMP do thiếu hoặc sai JWT Bearer Token");
+                throw new AccessDeniedException("Yêu cầu JWT Bearer token hợp lệ để kết nối WebSocket");
             }
         }
 

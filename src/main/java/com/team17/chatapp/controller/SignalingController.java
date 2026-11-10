@@ -10,9 +10,11 @@ import com.team17.chatapp.calling.entity.CallType;
 import com.team17.chatapp.calling.service.CallService;
 import com.team17.chatapp.calling.service.GroupCallLifecycleService;
 import com.team17.chatapp.chat.entity.Conversation;
+import com.team17.chatapp.chat.repository.ConversationMemberRepository;
 import com.team17.chatapp.chat.repository.ConversationRepository;
 import com.team17.chatapp.common.ApiResponse;
 import com.team17.chatapp.config.IceServerConfigProperties;
+import com.team17.chatapp.exception.AppException;
 import com.team17.chatapp.websocket.dto.SignalMessage;
 import com.team17.chatapp.websocket.dto.SignalType;
 import com.team17.chatapp.websocket.service.UserSessionRegistry;
@@ -20,6 +22,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -67,6 +70,9 @@ public class SignalingController {
     @Autowired(required = false)
     private ConversationRepository conversationRepository;
 
+    @Autowired(required = false)
+    private ConversationMemberRepository conversationMemberRepository;
+
     /**
      * Endpoint kiểm tra kết nối hai chiều (Heartbeat Ping-Pong)
      * Client gửi lên: /app/ping
@@ -100,10 +106,11 @@ public class SignalingController {
      */
     @MessageMapping("/call/signal")
     public void handleP2PSignal(@Payload SignalMessage message, Principal principal) {
-        String authUser = (principal != null) ? principal.getName() : null;
-        String sender = (message.getSenderId() != null && !message.getSenderId().isBlank())
-                ? message.getSenderId()
-                : (authUser != null ? authUser : "Anonymous");
+        if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
+            log.warn("⚠️ Từ chối tín hiệu P2P do chưa xác thực Principal!");
+            return;
+        }
+        String sender = resolveToUserId(principal.getName());
         message.setSenderId(sender);
 
         log.info("📞 [WebRTC Signal 1-1] Loại '{}' từ '{}' -> '{}' (Room: '{}')",
@@ -243,14 +250,20 @@ public class SignalingController {
      */
     @MessageMapping("/call/join")
     public void handleJoinRoom(@Payload SignalMessage message, Principal principal) {
-        String rawUserId = (message.getSenderId() != null && !message.getSenderId().isBlank())
-                ? message.getSenderId()
-                : (principal != null ? principal.getName() : null);
-        String userId = resolveToUserId(rawUserId);
+        if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
+            log.warn("⚠️ Từ chối tham gia phòng gọi do chưa xác thực Principal!");
+            return;
+        }
+        String userId = resolveToUserId(principal.getName());
         String roomId = message.getRoomId();
 
         if (roomId == null || roomId.isBlank() || userId == null || userId.isBlank()) {
             log.warn("⚠️ Bỏ qua yêu cầu join do thiếu roomId hoặc userId!");
+            return;
+        }
+
+        if (!isAuthorizedForRoom(roomId, userId)) {
+            log.warn("🚫 User '{}' không có quyền tham gia phòng gọi '{}'", userId, roomId);
             return;
         }
 
@@ -336,35 +349,37 @@ public class SignalingController {
      */
     @MessageMapping("/call/leave")
     public void handleLeaveRoom(@Payload SignalMessage message, Principal principal) {
-        String rawUserId = (message.getSenderId() != null && !message.getSenderId().isBlank())
-                ? message.getSenderId()
-                : (principal != null ? principal.getName() : null);
-        String userId = resolveToUserId(rawUserId);
+        if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
+            return;
+        }
+        String userId = resolveToUserId(principal.getName());
         String roomId = message.getRoomId();
 
-        if (roomId != null && userId != null) {
-            sessionRegistry.clearRoomScreenSharer(roomId, userId);
-            sessionRegistry.leaveRoom(roomId, userId);
+        if (roomId == null || roomId.isBlank() || userId == null || !isAuthorizedForRoom(roomId, userId)) {
+            return;
+        }
 
-            boolean roomEmpty = sessionRegistry.getRoomParticipantCount(roomId) == 0;
-            if (callService != null) {
-                callService.recordGroupCallLeave(roomId, userId, roomEmpty);
-            }
+        sessionRegistry.clearRoomScreenSharer(roomId, userId);
+        sessionRegistry.leaveRoom(roomId, userId);
 
-            // Broadcast thông báo cho phòng họp người dùng đã rời đi
-            SignalMessage userLeftBroadcast = SignalMessage.builder()
-                    .type(SignalType.USER_LEFT)
-                    .senderId(userId)
-                    .roomId(roomId)
-                    .payload(Map.of("leftUserId", userId))
-                    .timestamp(Instant.now())
-                    .build();
+        boolean roomEmpty = sessionRegistry.getRoomParticipantCount(roomId) == 0;
+        if (callService != null) {
+            callService.recordGroupCallLeave(roomId, userId, roomEmpty);
+        }
 
-            messagingTemplate.convertAndSend("/topic/call/room/" + roomId, userLeftBroadcast);
+        // Broadcast thông báo cho phòng họp người dùng đã rời đi
+        SignalMessage userLeftBroadcast = SignalMessage.builder()
+                .type(SignalType.USER_LEFT)
+                .senderId(userId)
+                .roomId(roomId)
+                .payload(Map.of("leftUserId", userId))
+                .timestamp(Instant.now())
+                .build();
 
-            if (roomEmpty && groupCallLifecycleService != null) {
-                groupCallLifecycleService.notifyGroupCallEnded(roomId, userId);
-            }
+        messagingTemplate.convertAndSend("/topic/call/room/" + roomId, userLeftBroadcast);
+
+        if (roomEmpty && groupCallLifecycleService != null) {
+            groupCallLifecycleService.notifyGroupCallEnded(roomId, userId);
         }
     }
 
@@ -374,13 +389,13 @@ public class SignalingController {
      */
     @MessageMapping("/call/room-signal")
     public void handleRoomMediaSignal(@Payload SignalMessage message, Principal principal) {
-        String rawUserId = (message.getSenderId() != null && !message.getSenderId().isBlank())
-                ? message.getSenderId()
-                : (principal != null ? principal.getName() : null);
-        String userId = resolveToUserId(rawUserId);
+        if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
+            return;
+        }
+        String userId = resolveToUserId(principal.getName());
         String roomId = message.getRoomId();
 
-        if (roomId == null || roomId.isBlank() || userId == null) {
+        if (roomId == null || roomId.isBlank() || userId == null || !isAuthorizedForRoom(roomId, userId)) {
             return;
         }
 
@@ -477,14 +492,12 @@ public class SignalingController {
     public ResponseEntity<ApiResponse<CallSession>> getActiveSession(
             @RequestParam(required = false) String userId,
             Principal principal) {
-        String queryUserId = (userId != null && !userId.isBlank()) 
-                ? userId 
-                : (principal != null ? principal.getName() : null);
-
-        if (queryUserId == null) {
-            return ResponseEntity.ok(ApiResponse.success(null));
+        String authName = requireAuthenticatedPrincipalName(principal);
+        if (userId != null && !userId.isBlank()) {
+            assertSelfAccess(principal, userId);
         }
 
+        String queryUserId = resolveToUserId(authName);
         Optional<CallSession> active = callService.getActiveSession(queryUserId);
         return ResponseEntity.ok(ApiResponse.success(active.orElse(null)));
     }
@@ -504,7 +517,13 @@ public class SignalingController {
      */
     @ResponseBody
     @GetMapping("/api/call/rooms/{roomId}/participants")
-    public ResponseEntity<ApiResponse<Set<String>>> getRoomParticipants(@PathVariable String roomId) {
+    public ResponseEntity<ApiResponse<Set<String>>> getRoomParticipants(
+            @PathVariable String roomId,
+            Principal principal) {
+        String authUserId = resolveToUserId(requireAuthenticatedPrincipalName(principal));
+        if (!isAuthorizedForRoom(roomId, authUserId)) {
+            throw new AppException("Bạn không có quyền xem thành viên phòng gọi này", HttpStatus.FORBIDDEN);
+        }
         Set<String> participants = sessionRegistry.getRoomParticipants(roomId);
         return ResponseEntity.ok(ApiResponse.success(participants));
     }
@@ -514,8 +533,11 @@ public class SignalingController {
      */
     @ResponseBody
     @GetMapping("/api/call/stats/{userId}")
-    public ResponseEntity<ApiResponse<CallStatsDto>> getCallStats(@PathVariable String userId) {
-        String normalizedUserId = resolveToUserId(userId);
+    public ResponseEntity<ApiResponse<CallStatsDto>> getCallStats(
+            @PathVariable String userId,
+            Principal principal) {
+        assertSelfAccess(principal, userId);
+        String normalizedUserId = resolveToUserId(principal.getName());
         CallStatsDto stats = callService.getCallStats(normalizedUserId);
         return ResponseEntity.ok(ApiResponse.success(stats));
     }
@@ -528,8 +550,10 @@ public class SignalingController {
     public ResponseEntity<ApiResponse<List<CallHistoryDto>>> getCallHistory(
             @PathVariable String userId,
             @RequestParam(required = false) String type,
-            @RequestParam(required = false) String status) {
-        String currentUserIdStr = resolveToUserId(userId);
+            @RequestParam(required = false) String status,
+            Principal principal) {
+        assertSelfAccess(principal, userId);
+        String currentUserIdStr = resolveToUserId(principal.getName());
         List<CallSession> history = callService.getCallHistoryFiltered(currentUserIdStr, type, status);
 
         Set<UUID> userUuids = new HashSet<>();
@@ -600,6 +624,38 @@ public class SignalingController {
         }).collect(Collectors.toList());
 
         return ResponseEntity.ok(ApiResponse.success(dtoList));
+    }
+
+    private String requireAuthenticatedPrincipalName(Principal principal) {
+        if (principal == null || principal.getName() == null || principal.getName().isBlank()) {
+            throw new AppException("Chưa đăng nhập", HttpStatus.UNAUTHORIZED);
+        }
+        return principal.getName();
+    }
+
+    private void assertSelfAccess(Principal principal, String requestedUserId) {
+        String authName = requireAuthenticatedPrincipalName(principal);
+        if (requestedUserId == null || requestedUserId.isBlank()) {
+            return;
+        }
+        String authUserId = resolveToUserId(authName);
+        String targetUserId = resolveToUserId(requestedUserId);
+        if (!authName.equalsIgnoreCase(requestedUserId) && !authUserId.equalsIgnoreCase(targetUserId)) {
+            throw new AppException("Bạn không có quyền truy cập thông tin cuộc gọi của người dùng khác", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private boolean isAuthorizedForRoom(String roomId, String userId) {
+        if (conversationMemberRepository == null) {
+            return true;
+        }
+        try {
+            UUID roomUuid = UUID.fromString(roomId);
+            UUID userUuid = UUID.fromString(userId);
+            return conversationMemberRepository.existsByConversationIdAndUserId(roomUuid, userUuid);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     private void collectIdentifier(String id, Set<UUID> uuids, Set<String> emails) {

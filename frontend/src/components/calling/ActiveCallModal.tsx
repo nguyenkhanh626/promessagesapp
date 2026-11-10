@@ -73,8 +73,8 @@ export const ActiveCallModal: React.FC = () => {
   // Giao diện Hội nghị Video Nhóm (Mesh WebRTC 3-5 người)
   if (callMode === 'GROUP') {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md animate-fade-in p-2 sm:p-5">
-        <div className="relative w-full h-full max-w-7xl max-h-[92vh] rounded-3xl overflow-hidden shadow-2xl border border-[#383838] bg-[#141417] flex flex-col">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md animate-fade-in p-0 sm:p-5">
+        <div className="relative w-full h-full max-w-7xl max-h-[100dvh] sm:max-h-[92vh] rounded-none sm:rounded-3xl overflow-hidden shadow-2xl border-0 sm:border border-[#383838] bg-[#141417] flex flex-col">
           {/* Header phòng họp nhóm */}
           <div className="h-14 px-5 flex items-center justify-between border-b border-white/10 bg-[#1b1b1f] shrink-0">
             <div className="flex items-center gap-3">
@@ -265,8 +265,8 @@ export const ActiveCallModal: React.FC = () => {
   // Khi đang đàm thoại cuộc gọi Video 1-1 (hoặc đang chia sẻ màn hình trong cuộc gọi 1-1) -> Hiển thị VideoCallView toàn diện
   if ((callType === 'VIDEO' || isScreenSharing || Boolean(activeScreenSharerId)) && callStatus === 'CONNECTED') {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md animate-fade-in p-2 sm:p-6">
-        <div className="relative w-full h-full max-w-6xl max-h-[90vh] rounded-3xl overflow-hidden shadow-2xl border border-[#383838]">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md animate-fade-in p-0 sm:p-6">
+        <div className="relative w-full h-full max-w-6xl max-h-[100dvh] sm:max-h-[90vh] rounded-none sm:rounded-3xl overflow-hidden shadow-2xl border-0 sm:border border-[#383838]">
           <VideoCallView />
         </div>
       </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
+  ArrowLeft,
   BarChart3,
   Bot,
   Check,
@@ -105,6 +106,7 @@ interface ChatWindowProps {
   onClearJumpToMessage?: () => void
   onPreviewFile?: (file: PreviewableFile) => void
   onOpenMobileSidebar?: () => void
+  onMobileBack?: () => void
 }
 
 export const ChatWindow: React.FC<ChatWindowProps> = ({
@@ -138,6 +140,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   onClearJumpToMessage,
   onPreviewFile,
   onOpenMobileSidebar,
+  onMobileBack,
 }) => {
   const [inputText, setInputText] = useState('')
   const [isImportant, setIsImportant] = useState(false)
@@ -174,6 +177,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [isRecallingId, setIsRecallingId] = useState<string | null>(null)
   const [mentionQuery, setMentionQuery] = useState<{ query: string; startIndex: number } | null>(null)
   const [mentionSelectedIndex, setMentionSelectedIndex] = useState(0)
+  const [showMobileHeaderMenu, setShowMobileHeaderMenu] = useState(false)
+  const mobileHeaderMenuRef = useRef<HTMLDivElement>(null)
 
   const messageListRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -308,6 +313,21 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       onClearJumpToMessage?.()
     }
   }, [jumpToMessageId])
+
+  useEffect(() => {
+    setShowMobileHeaderMenu(false)
+  }, [conversation?.id])
+
+  useEffect(() => {
+    if (!showMobileHeaderMenu) return
+    const handleOutside = (e: MouseEvent) => {
+      if (!mobileHeaderMenuRef.current?.contains(e.target as Node)) {
+        setShowMobileHeaderMenu(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [showMobileHeaderMenu])
 
   useEffect(() => () => aiRequestRef.current?.abort(), [])
 
@@ -864,12 +884,23 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       )}
       {/* Header cuộc trò chuyện */}
       <header className="h-16 px-3 sm:px-6 border-b border-[#383838] bg-[#201f1f] flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          {onMobileBack && (
+            <button
+              type="button"
+              onClick={onMobileBack}
+              className="md:hidden h-9 w-9 rounded-lg flex items-center justify-center text-gray-300 hover:text-white hover:bg-[#383838] shrink-0 transition-colors"
+              title="Quay lại danh sách hội thoại"
+              aria-label="Quay lại danh sách hội thoại"
+            >
+              <ArrowLeft size={19} />
+            </button>
+          )}
           {onOpenMobileSidebar && (
             <button
               type="button"
               onClick={onOpenMobileSidebar}
-              className="lg:hidden h-9 w-9 rounded-lg flex items-center justify-center text-gray-300 hover:text-white hover:bg-[#383838] shrink-0 transition-colors"
+              className="hidden md:flex lg:hidden h-9 w-9 rounded-lg items-center justify-center text-gray-300 hover:text-white hover:bg-[#383838] shrink-0 transition-colors"
               title="Mở danh sách hội thoại"
               aria-label="Mở danh sách hội thoại"
             >
@@ -920,13 +951,13 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         </div>
 
         {/* Nút thao tác nhanh trên Header */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {/* Nút mở Tab Tin nhắn đã ghim */}
           {onOpenAssetsDrawer && (
             <button
               type="button"
               onClick={() => onOpenAssetsDrawer('PINNED')}
-              className={`relative h-9 w-9 rounded-lg flex items-center justify-center transition-colors ${
+              className={`hidden sm:flex relative h-9 w-9 rounded-lg items-center justify-center transition-colors ${
                 assetsDrawerTab === 'PINNED'
                   ? 'bg-[#5B5FC7] text-white'
                   : 'text-gray-300 hover:text-white hover:bg-[#383838]'
@@ -947,7 +978,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             <button
               type="button"
               onClick={() => onOpenAssetsDrawer('MEDIA')}
-              className={`h-9 w-9 rounded-lg flex items-center justify-center transition-colors ${
+              className={`hidden sm:flex h-9 w-9 rounded-lg items-center justify-center transition-colors ${
                 assetsDrawerTab === 'MEDIA'
                   ? 'bg-[#5B5FC7] text-white'
                   : 'text-gray-300 hover:text-white hover:bg-[#383838]'
@@ -962,7 +993,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           <button
             type="button"
             onClick={() => setShowMessageSearch((prev) => !prev)}
-            className={`h-9 w-9 rounded-lg flex items-center justify-center transition-colors ${
+            className={`hidden sm:flex h-9 w-9 rounded-lg items-center justify-center transition-colors ${
               showMessageSearch
                 ? 'bg-[#5B5FC7] text-white'
                 : 'text-gray-300 hover:text-white hover:bg-[#383838]'
@@ -974,7 +1005,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           <button
             type="button"
             onClick={() => setShowSummaryModal(true)}
-            className="h-9 w-9 rounded-lg flex items-center justify-center text-[#c5c6ff] hover:text-white hover:bg-[#383838] transition-colors"
+            className="hidden sm:flex h-9 w-9 rounded-lg items-center justify-center text-[#c5c6ff] hover:text-white hover:bg-[#383838] transition-colors"
             title="Tóm tắt cuộc trò chuyện bằng AI"
             aria-label="Tóm tắt cuộc trò chuyện bằng AI"
           >
@@ -985,7 +1016,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             <button
               type="button"
               onClick={onToggleMembersPanel}
-              className={`h-9 px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold transition-colors ${
+              className={`hidden sm:flex h-9 px-3 rounded-lg items-center gap-1.5 text-xs font-semibold transition-colors ${
                 showMembersPanel
                   ? 'bg-[#5B5FC7] text-white'
                   : 'text-gray-300 hover:text-white hover:bg-[#383838] bg-[#2a2a2a]'
@@ -1018,17 +1049,97 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
           {isGroup && (
             <>
-              <div className="h-5 w-[1px] bg-[#383838] mx-1" />
+              <div className="hidden sm:block h-5 w-[1px] bg-[#383838] mx-1" />
               <button
                 type="button"
                 onClick={onToggleMembersPanel}
                 title="Thành viên nhóm"
-                className="h-9 w-9 rounded-lg flex items-center justify-center text-gray-300 hover:text-white hover:bg-[#383838] transition-colors"
+                className="hidden sm:flex h-9 w-9 rounded-lg items-center justify-center text-gray-300 hover:text-white hover:bg-[#383838] transition-colors"
               >
                 <MoreVertical size={18} />
               </button>
             </>
           )}
+
+          {/* Menu gom các thao tác phụ trên màn hình điện thoại (< 640px) */}
+          <div className="relative sm:hidden" ref={mobileHeaderMenuRef}>
+            <button
+              type="button"
+              onClick={() => setShowMobileHeaderMenu((prev) => !prev)}
+              className="h-9 w-9 rounded-lg flex items-center justify-center text-gray-300 hover:text-white hover:bg-[#383838] transition-colors"
+              title="Thêm tùy chọn"
+              aria-label="Thêm tùy chọn"
+              aria-expanded={showMobileHeaderMenu}
+            >
+              <MoreVertical size={18} />
+            </button>
+            {showMobileHeaderMenu && (
+              <div className="absolute right-0 top-full mt-1.5 w-56 rounded-xl border border-[#383838] bg-[#25242c] p-1.5 shadow-2xl z-50">
+                {onOpenAssetsDrawer && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenAssetsDrawer('PINNED')
+                      setShowMobileHeaderMenu(false)
+                    }}
+                    className="w-full flex items-center justify-between rounded-lg px-3 py-2 text-xs text-gray-200 hover:bg-[#343449]"
+                  >
+                    <span className="flex items-center gap-2"><Pin size={15} /> Tin nhắn đã ghim</span>
+                    {pinnedMessages.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-[10px] font-bold text-black">
+                        {pinnedMessages.length}
+                      </span>
+                    )}
+                  </button>
+                )}
+                {onOpenAssetsDrawer && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenAssetsDrawer('MEDIA')
+                      setShowMobileHeaderMenu(false)
+                    }}
+                    className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-200 hover:bg-[#343449]"
+                  >
+                    <FolderOpen size={15} /> Tệp & ảnh đã chia sẻ
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMessageSearch((prev) => !prev)
+                    setShowMobileHeaderMenu(false)
+                  }}
+                  className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-200 hover:bg-[#343449]"
+                >
+                  <Search size={15} /> Tìm kiếm tin nhắn
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSummaryModal(true)
+                    setShowMobileHeaderMenu(false)
+                  }}
+                  className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-[#c5c6ff] hover:bg-[#343449]"
+                >
+                  <Sparkles size={15} /> Tóm tắt bằng AI
+                </button>
+                {isGroup && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToggleMembersPanel()
+                      setShowMobileHeaderMenu(false)
+                    }}
+                    className="w-full flex items-center justify-between rounded-lg px-3 py-2 text-xs text-gray-200 hover:bg-[#343449]"
+                  >
+                    <span className="flex items-center gap-2"><Users size={15} /> Thành viên nhóm</span>
+                    <span className="text-[11px] text-gray-400">{conversation.memberCount}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -2213,7 +2324,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             </div>
           )}
           <div
-            className={`relative flex-1 flex items-center bg-[#181818] border rounded-xl px-4 py-2 transition-colors ${
+            className={`relative flex-1 min-w-0 flex items-center bg-[#181818] border rounded-xl px-2.5 sm:px-4 py-2 transition-colors ${
               isImportant
                 ? 'border-rose-500 ring-1 ring-rose-500/40'
                 : 'border-[#383838] focus-within:border-[#5B5FC7]'
@@ -2235,9 +2346,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               placeholder={
                 selectedFile
                   ? 'Thêm chú thích cho tệp đính kèm (Enter để gửi)...'
-                  : 'Nhập tin nhắn hoặc @AI-Assistant để hỏi AI...'
+                  : 'Nhập tin nhắn hoặc @AI-Assistant...'
               }
-              className="flex-1 bg-transparent text-sm text-white placeholder-gray-500 focus:outline-none"
+              className="flex-1 min-w-0 bg-transparent text-base sm:text-sm text-white placeholder-gray-500 focus:outline-none"
             />
             <div className="flex items-center gap-1.5 text-gray-400 shrink-0 ml-2">
               <button

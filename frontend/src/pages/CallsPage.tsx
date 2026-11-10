@@ -206,7 +206,7 @@ export const CallsPage: React.FC = () => {
   return (
     <div className="flex h-full w-full flex-col bg-[var(--teams-canvas-bg)] text-[var(--teams-text-primary)]">
       {/* Header gọn nhẹ */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--teams-border)] px-6 py-4 shrink-0">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--teams-border)] px-3 sm:px-6 py-3 sm:py-4 shrink-0">
         <div>
           <h1 className="text-lg font-semibold">Cuộc gọi</h1>
           <p className="text-xs text-[var(--teams-text-muted)] mt-0.5">
@@ -232,8 +232,8 @@ export const CallsPage: React.FC = () => {
       </header>
 
       {/* Bộ lọc & Tìm kiếm */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--teams-border)] px-6 py-2.5 shrink-0">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--teams-border)] px-3 sm:px-6 py-2.5 shrink-0">
+        <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
           {(
             [
               { key: 'ALL', label: 'Tất cả' },

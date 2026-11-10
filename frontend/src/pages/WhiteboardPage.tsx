@@ -438,8 +438,8 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
       )}
 
       {session && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--teams-border)] bg-[var(--teams-surface-muted)] px-3 py-1.5 shrink-0">
-          <div className="flex flex-wrap items-center gap-1" aria-label="Công cụ bảng vẽ">
+        <div className="flex flex-nowrap items-center gap-x-4 gap-y-2 overflow-x-auto no-scrollbar sm:flex-wrap border-b border-[var(--teams-border)] bg-[var(--teams-surface-muted)] px-3 py-1.5 shrink-0">
+          <div className="flex flex-nowrap sm:flex-wrap items-center gap-1 shrink-0" aria-label="Công cụ bảng vẽ">
             {tools.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
@@ -519,7 +519,7 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
         </p>
       )}
 
-      <div className="relative min-h-0 flex-1 overflow-hidden bg-[radial-gradient(#d1d1d1_1px,transparent_1px)] [background-size:20px_20px]">
+      <div className="relative min-h-0 flex-1 overflow-hidden touch-none bg-[radial-gradient(#d1d1d1_1px,transparent_1px)] [background-size:20px_20px]">
         {session && user ? (
           <WhiteboardCanvas
             color={selectedColor}

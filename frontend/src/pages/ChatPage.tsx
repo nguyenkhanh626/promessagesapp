@@ -59,6 +59,9 @@ export const ChatPage: React.FC = () => {
   const [isSending, setIsSending] = useState(false)
   const [isLoadingConversations, setIsLoadingConversations] = useState(true)
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
+  const [mobileView, setMobileView] = useState<'LIST' | 'CHAT'>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 'LIST' : 'CHAT'
+  )
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({})
   const [toast, setToast] = useState<{ type: 'error' | 'success'; message: string } | null>(null)
 
@@ -146,10 +149,13 @@ export const ChatPage: React.FC = () => {
     if (!targetConv) return
     if (activeConversation?.id !== targetConv.id) {
       setActiveConversation(targetConv)
+      setMobileView('CHAT')
     } else if (pending.messageId && !isLoadingMedia && messages.length > 0) {
       setJumpToMessageId(pending.messageId)
+      setMobileView('CHAT')
       pendingJumpRef.current = null
     } else if (!pending.messageId) {
+      setMobileView('CHAT')
       pendingJumpRef.current = null
     }
   }, [conversations, activeConversation?.id, isLoadingMedia, messages.length])
@@ -980,19 +986,21 @@ export const ChatPage: React.FC = () => {
         </div>
       )}
 
-      {/* Lớp phủ mờ cho Sidebar hội thoại trên màn hình nhỏ (< 1024px) */}
+      {/* Lớp phủ mờ cho Sidebar hội thoại trên Tablet (768px - 1023px) */}
       {isMobileSidebarOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/50 backdrop-blur-[1px] lg:hidden"
+          className="fixed inset-0 z-30 bg-black/50 backdrop-blur-[1px] hidden md:block lg:hidden"
           onClick={() => setIsMobileSidebarOpen(false)}
           aria-hidden="true"
         />
       )}
 
-      {/* Sidebar danh sách hội thoại: cố định trên Desktop (>= 1024px), trượt overlay trên Tablet/Mobile */}
+      {/* Sidebar danh sách hội thoại: full-width master view trên Mobile (< 768px), drawer trên Tablet, cố định trên Desktop */}
       <div
-        className={`h-full shrink-0 transition-transform duration-200 ease-out max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-40 max-lg:shadow-2xl ${
-          isMobileSidebarOpen ? 'max-lg:translate-x-0' : 'max-lg:-translate-x-full'
+        className={`h-full shrink-0 transition-transform duration-200 ease-out max-md:w-full ${
+          mobileView === 'LIST' ? 'max-md:flex' : 'max-md:hidden'
+        } md:max-lg:fixed md:max-lg:inset-y-0 md:max-lg:left-0 md:max-lg:z-40 md:max-lg:shadow-2xl ${
+          isMobileSidebarOpen ? 'md:max-lg:translate-x-0' : 'md:max-lg:-translate-x-full'
         }`}
       >
         <ChatSidebar
@@ -1002,10 +1010,12 @@ export const ChatPage: React.FC = () => {
           isLoadingConversations={isLoadingConversations}
           onSelectConversation={(conv) => {
             setActiveConversation(conv)
+            setMobileView('CHAT')
             setIsMobileSidebarOpen(false)
           }}
           onStartDirectChat={(user) => {
             handleStartDirectChat(user)
+            setMobileView('CHAT')
             setIsMobileSidebarOpen(false)
           }}
           onOpenCreateGroup={() => {
@@ -1032,38 +1042,41 @@ export const ChatPage: React.FC = () => {
         />
       </div>
 
-      <ChatWindow
-        conversation={activeConversation}
-        conversations={conversations}
-        conversationMembers={groupMembers}
-        messages={messages}
-        pinnedMessages={pinnedMessages}
-        hasMoreMessages={hasMoreMessages}
-        isLoadingMoreMessages={isLoadingMoreMessages}
-        onLoadOlderMessages={handleLoadOlderMessages}
-        currentUser={currentUser}
-        onSendMessage={handleSendMessage}
-        onEditMessage={handleEditMessage}
-        onRecallMessage={handleRecallMessage}
-        onTogglePinMessage={handleTogglePinMessage}
-        onToggleReaction={handleToggleReaction}
-        onForwardMessage={handleForwardMessage}
-        onSendVoice={handleSendVoice}
-        onCreatePoll={handleCreatePoll}
-        onVotePoll={handleVotePoll}
-        onAddPollOption={handleAddPollOption}
-        onTypingChange={handleTypingChange}
-        typingUsers={typingUsers}
-        isSending={isSending}
-        showMembersPanel={showMembersPanel}
-        onToggleMembersPanel={handleToggleMembersPanel}
-        assetsDrawerTab={assetsDrawerTab}
-        onOpenAssetsDrawer={handleOpenAssetsDrawer}
-        jumpToMessageId={jumpToMessageId}
-        onClearJumpToMessage={() => setJumpToMessageId(null)}
-        onPreviewFile={(file) => setPreviewFile(file)}
-        onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
-      />
+      <div className={`flex-1 min-w-0 h-full ${mobileView === 'LIST' ? 'max-md:hidden' : 'flex'}`}>
+        <ChatWindow
+          conversation={activeConversation}
+          conversations={conversations}
+          conversationMembers={groupMembers}
+          messages={messages}
+          pinnedMessages={pinnedMessages}
+          hasMoreMessages={hasMoreMessages}
+          isLoadingMoreMessages={isLoadingMoreMessages}
+          onLoadOlderMessages={handleLoadOlderMessages}
+          currentUser={currentUser}
+          onSendMessage={handleSendMessage}
+          onEditMessage={handleEditMessage}
+          onRecallMessage={handleRecallMessage}
+          onTogglePinMessage={handleTogglePinMessage}
+          onToggleReaction={handleToggleReaction}
+          onForwardMessage={handleForwardMessage}
+          onSendVoice={handleSendVoice}
+          onCreatePoll={handleCreatePoll}
+          onVotePoll={handleVotePoll}
+          onAddPollOption={handleAddPollOption}
+          onTypingChange={handleTypingChange}
+          typingUsers={typingUsers}
+          isSending={isSending}
+          showMembersPanel={showMembersPanel}
+          onToggleMembersPanel={handleToggleMembersPanel}
+          assetsDrawerTab={assetsDrawerTab}
+          onOpenAssetsDrawer={handleOpenAssetsDrawer}
+          jumpToMessageId={jumpToMessageId}
+          onClearJumpToMessage={() => setJumpToMessageId(null)}
+          onPreviewFile={(file) => setPreviewFile(file)}
+          onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+          onMobileBack={() => setMobileView('LIST')}
+        />
+      </div>
 
       {/* Lớp phủ mờ cho Drawer bên phải trên Tablet & Laptop nhỏ (< 1280px) */}
       {isRightOverlayOpen && (
@@ -1078,7 +1091,7 @@ export const ChatPage: React.FC = () => {
       )}
 
       {activeConversation && activeConversation.type === 'GROUP' && showMembersPanel && (
-        <div className="h-full shrink-0 max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-40 max-xl:shadow-2xl">
+        <div className="h-full shrink-0 max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-40 max-xl:shadow-2xl max-sm:w-full">
           <GroupMembersPanel
             conversation={activeConversation}
             members={groupMembers}
@@ -1093,7 +1106,7 @@ export const ChatPage: React.FC = () => {
       )}
 
       {activeConversation && assetsDrawerTab && (
-        <div className="h-full shrink-0 max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-40 max-xl:shadow-2xl">
+        <div className="h-full shrink-0 max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-40 max-xl:shadow-2xl max-sm:w-full">
           <ConversationAssetsDrawer
             activeTab={assetsDrawerTab}
             onTabChange={(tab) => setAssetsDrawerTab(tab)}

@@ -80,7 +80,6 @@ public class SecurityConfig {
                                 "/api/auth/password/reset",
                                 "/api/auth/login",
                                 "/api/auth/health",
-                                "/api/call/**",
                                 "/ws/**",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",

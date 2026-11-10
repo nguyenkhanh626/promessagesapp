@@ -70,7 +70,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   const myStatusCfg = STATUS_CONFIG[currentUserStatus] || STATUS_CONFIG.ONLINE
 
   return (
-    <aside className="w-72 xl:w-80 h-full flex flex-col bg-[#201f1f] border-r border-[#383838] select-none shrink-0">
+    <aside className="w-full md:w-72 xl:w-80 h-full flex flex-col bg-[#201f1f] border-r border-[#383838] select-none shrink-0">
       {/* Header Sidebar */}
       <div className="p-4 pb-3 border-b border-[#383838] space-y-2.5">
         <div className="flex items-center justify-between">

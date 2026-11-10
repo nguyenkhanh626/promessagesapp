@@ -9,6 +9,7 @@ import com.team17.chatapp.auth.repository.UserRepository;
 import com.team17.chatapp.chat.dto.MessageDto;
 import com.team17.chatapp.chat.dto.SendMessageRequest;
 import com.team17.chatapp.chat.entity.MessageType;
+import com.team17.chatapp.chat.repository.ConversationMemberRepository;
 import com.team17.chatapp.chat.service.ChatService;
 import com.team17.chatapp.chat.service.PresenceService;
 import com.team17.chatapp.security.JwtTokenProvider;
@@ -86,6 +87,9 @@ class WebSocketChatLoadTest {
     @MockitoBean
     private ChatService chatService;
 
+    @MockitoBean
+    private ConversationMemberRepository conversationMemberRepository;
+
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
 
@@ -111,6 +115,9 @@ class WebSocketChatLoadTest {
             u.setId(UUID.nameUUIDFromBytes(email.getBytes(StandardCharsets.UTF_8)));
             return Optional.of(u);
         });
+
+        when(conversationMemberRepository.existsByConversationIdAndUserId(eq(conversationId), any(UUID.class)))
+                .thenReturn(true);
 
         when(chatService.saveMessage(eq(conversationId), any(UUID.class), any(SendMessageRequest.class)))
                 .thenAnswer(invocation -> {

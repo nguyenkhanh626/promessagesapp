@@ -40,12 +40,14 @@ export function ActivityBar() {
             title={label}
             aria-label={label}
           >
-            <Icon size={21} strokeWidth={1.8} aria-hidden="true" />
-            {path === '/activity' && unreadCount > 0 && (
-              <span className="absolute top-1.5 right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center leading-none">
-                {unreadCount > 99 ? '99+' : unreadCount}
-              </span>
-            )}
+            <span className="relative inline-flex">
+              <Icon size={21} strokeWidth={1.8} aria-hidden="true" />
+              {path === '/activity' && unreadCount > 0 && (
+                <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center leading-none">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </span>
             <span>{label}</span>
           </NavLink>
         ))}

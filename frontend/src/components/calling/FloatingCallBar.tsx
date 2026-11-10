@@ -31,7 +31,7 @@ export const FloatingCallBar: React.FC = () => {
   }
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-2xl bg-[#201f1f]/95 backdrop-blur-md px-4 py-3 shadow-2xl border border-[#383838] animate-slide-up text-white">
+    <div className="fixed bottom-6 right-6 max-md:bottom-[68px] max-md:left-3 max-md:right-3 max-md:justify-between z-50 flex items-center gap-3 rounded-2xl bg-[#201f1f]/95 backdrop-blur-md px-4 py-3 shadow-2xl border border-[#383838] animate-slide-up text-white">
       {/* Avatar thu nhỏ */}
       <div className="relative h-10 w-10 overflow-hidden rounded-full border border-[#5B5FC7] bg-[#292929] shrink-0">
         {activeUser?.avatarUrl ? (
