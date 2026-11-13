@@ -333,8 +333,8 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--teams-canvas-bg)] text-[var(--teams-text-primary)]">
       {!embeddedConversationId ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--teams-border)] bg-[var(--teams-surface-muted)] px-3 py-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 border-b border-[var(--teams-border)] bg-[var(--teams-surface-muted)] px-3 py-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto sm:flex-1">
             <select
               value={conversationId}
               aria-label="Cuộc trò chuyện"
@@ -351,7 +351,7 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
                 setErrorMessage(null)
               }}
               disabled={loadingConversations || conversations.length === 0}
-              className="h-8 min-w-[200px] max-w-sm flex-1 rounded-md border border-[var(--teams-border)] bg-[var(--teams-input-bg)] px-2.5 text-xs text-[var(--teams-text-primary)] focus:border-[var(--teams-brand)] focus:outline-none"
+              className="h-8 min-w-0 flex-1 sm:max-w-sm rounded-md border border-[var(--teams-border)] bg-[var(--teams-input-bg)] px-2.5 text-xs text-[var(--teams-text-primary)] focus:border-[var(--teams-brand)] focus:outline-none"
             >
               {conversations.length === 0 && <option value="">Chưa có cuộc trò chuyện</option>}
               {conversations.map((conversation) => (
@@ -364,38 +364,38 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
               type="button"
               onClick={() => openSession()}
               disabled={!conversationId || openingSession}
-              className="h-8 rounded-md bg-[var(--teams-brand)] hover:bg-[var(--teams-brand-hover)] px-3 text-xs font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-8 shrink-0 whitespace-nowrap rounded-md bg-[var(--teams-brand)] hover:bg-[var(--teams-brand-hover)] px-3 text-xs font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             >
               {openingSession ? 'Đang mở...' : session ? 'Mở lại' : 'Mở bảng'}
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full sm:flex-wrap">
             {session && (
               <>
-                <button type="button" onClick={undo} disabled={!canUndo} title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" className="grid h-8 w-8 place-items-center rounded-md border border-[var(--teams-border)] text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] disabled:opacity-40">
+                <button type="button" onClick={undo} disabled={!canUndo} title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-[var(--teams-border)] text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] disabled:opacity-40">
                   <Undo2 size={15} />
                 </button>
-                <button type="button" onClick={redo} disabled={!canRedo} title="Làm lại (Ctrl+Y)" aria-label="Làm lại" className="grid h-8 w-8 place-items-center rounded-md border border-[var(--teams-border)] text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] disabled:opacity-40">
+                <button type="button" onClick={redo} disabled={!canRedo} title="Làm lại (Ctrl+Y)" aria-label="Làm lại" className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-[var(--teams-border)] text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] disabled:opacity-40">
                   <Redo2 size={15} />
                 </button>
-                <button type="button" onClick={() => setShowClearDialog(true)} disabled={shapes.length === 0} title="Xóa toàn bộ" aria-label="Xóa toàn bộ bảng vẽ" className="grid h-8 w-8 place-items-center rounded-md border border-[var(--teams-border)] text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] disabled:opacity-40">
+                <button type="button" onClick={() => setShowClearDialog(true)} disabled={shapes.length === 0} title="Xóa toàn bộ" aria-label="Xóa toàn bộ bảng vẽ" className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-[var(--teams-border)] text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] disabled:opacity-40">
                   <Trash2 size={15} />
                 </button>
-                <button type="button" onClick={exportPng} title="Xuất ảnh PNG" aria-label="Xuất bảng vẽ ra ảnh PNG" className="grid h-8 w-8 place-items-center rounded-md border border-[var(--teams-border)] text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)]">
+                <button type="button" onClick={exportPng} title="Xuất ảnh PNG" aria-label="Xuất bảng vẽ ra ảnh PNG" className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-[var(--teams-border)] text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)]">
                   <Download size={15} />
                 </button>
-                <button type="button" onClick={() => void exportPdf()} title="Xuất tài liệu PDF" aria-label="Xuất bảng vẽ ra tài liệu PDF" className="h-8 rounded-md border border-[var(--teams-border)] px-2 text-[11px] font-medium text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)]">
+                <button type="button" onClick={() => void exportPdf()} title="Xuất tài liệu PDF" aria-label="Xuất bảng vẽ ra tài liệu PDF" className="h-8 shrink-0 rounded-md border border-[var(--teams-border)] px-2 text-[11px] font-medium text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)]">
                   PDF
                 </button>
-                <button type="button" onClick={exportSvg} title="Xuất ảnh SVG" aria-label="Xuất bảng vẽ ra ảnh SVG" className="h-8 rounded-md border border-[var(--teams-border)] px-2 text-[11px] font-medium text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)]">
+                <button type="button" onClick={exportSvg} title="Xuất ảnh SVG" aria-label="Xuất bảng vẽ ra ảnh SVG" className="h-8 shrink-0 rounded-md border border-[var(--teams-border)] px-2 text-[11px] font-medium text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)]">
                   SVG
                 </button>
-                <span className="mx-1 h-4 w-px bg-[var(--teams-border)]" />
+                <span className="mx-1 h-4 w-px shrink-0 bg-[var(--teams-border)]" />
               </>
             )}
 
-            <span className="inline-flex items-center gap-1.5 text-xs text-[var(--teams-text-secondary)] px-1.5">
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-[var(--teams-text-secondary)] px-1.5">
               <span className={`h-2 w-2 rounded-full ${connectionState === 'connected' ? 'bg-emerald-500' : 'bg-gray-400'}`} />
               <span className="hidden sm:inline">
                 {connectionState === 'connected' ? 'Đang đồng bộ' : connectionState === 'connecting' ? 'Đang kết nối' : 'Chưa kết nối'}
@@ -406,7 +406,7 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
               <button
                 type="button"
                 onClick={saveSnapshot}
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--teams-border)] px-2.5 text-xs font-medium text-[var(--teams-text-primary)] hover:bg-[var(--teams-surface-hover)]"
+                className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1 rounded-md border border-[var(--teams-border)] px-2.5 text-xs font-medium text-[var(--teams-text-primary)] hover:bg-[var(--teams-surface-hover)]"
               >
                 {saveState === 'saving' ? <LoaderCircle size={13} className="animate-spin" /> : <Save size={13} />}
                 <span>{saveState === 'saved' ? 'Đã lưu' : saveState === 'error' ? 'Lưu lại' : 'Lưu'}</span>
@@ -459,9 +459,9 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
             ))}
           </div>
           <span className="hidden h-5 w-px bg-[var(--teams-border)] sm:block" />
-          <fieldset className="flex items-center gap-1.5">
+          <fieldset className="flex shrink-0 items-center gap-1.5">
             <legend className="sr-only">Màu nét vẽ</legend>
-            <span className="text-xs text-[var(--teams-text-secondary)]">Màu</span>
+            <span className="text-xs text-[var(--teams-text-secondary)] whitespace-nowrap">Màu</span>
             <div className="flex items-center gap-1">
               {colors.map(({ label, value }) => (
                 <button
@@ -470,7 +470,7 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
                   aria-label={label}
                   aria-pressed={selectedColor === value}
                   onClick={() => setSelectedColor(value)}
-                  className={`grid h-6 w-6 place-items-center rounded-full border ${
+                  className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border ${
                     selectedColor === value ? 'border-[var(--teams-brand)] ring-2 ring-[var(--teams-brand)] ring-offset-1' : 'border-[var(--teams-border)]'
                   }`}
                   style={{ backgroundColor: value }}
