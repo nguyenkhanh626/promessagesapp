@@ -88,7 +88,7 @@ export const ChatPage: React.FC = () => {
         }
       }
       setUnreadCounts(persistedUnreads)
-      if (data.length > 0 && !activeConversation) {
+      if (data.length > 0 && !activeConversation && (typeof window === 'undefined' || window.innerWidth >= 768)) {
         setActiveConversation(data[0])
       }
     } catch (err) {
@@ -162,6 +162,8 @@ export const ChatPage: React.FC = () => {
 
   const activeConversationIdRef = useRef<string | null>(null)
   activeConversationIdRef.current = activeConversation?.id || null
+  const mobileViewRef = useRef<'LIST' | 'CHAT'>(mobileView)
+  mobileViewRef.current = mobileView
   const conversationsRef = useRef<Conversation[]>([])
   conversationsRef.current = conversations
   const processedMessageIdsRef = useRef<Set<string>>(new Set())
@@ -220,6 +222,9 @@ export const ChatPage: React.FC = () => {
     async (convId: string) => {
       if (!convId) return
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return
+      }
+      if (typeof window !== 'undefined' && window.innerWidth < 768 && mobileViewRef.current !== 'CHAT') {
         return
       }
       try {
@@ -1009,11 +1014,17 @@ export const ChatPage: React.FC = () => {
           unreadCounts={unreadCounts}
           isLoadingConversations={isLoadingConversations}
           onSelectConversation={(conv) => {
-            setActiveConversation(conv)
+            mobileViewRef.current = 'CHAT'
             setMobileView('CHAT')
             setIsMobileSidebarOpen(false)
+            if (activeConversation?.id === conv.id) {
+              markConversationReadQuietly(conv.id)
+            } else {
+              setActiveConversation(conv)
+            }
           }}
           onStartDirectChat={(user) => {
+            mobileViewRef.current = 'CHAT'
             handleStartDirectChat(user)
             setMobileView('CHAT')
             setIsMobileSidebarOpen(false)

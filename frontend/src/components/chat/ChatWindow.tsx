@@ -1321,9 +1321,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                 latestReadIndex = nonSystemMsgs.findIndex((m) => m.id === member.lastReadMessageId)
               }
 
-              if (latestReadIndex === -1 && readTs > 0) {
+              if (latestReadIndex === -1 && readTs > 0 && Number.isFinite(readTs)) {
                 for (let i = nonSystemMsgs.length - 1; i >= 0; i--) {
+                  if (!nonSystemMsgs[i].createdAt) continue
                   const msgTs = new Date(nonSystemMsgs[i].createdAt).getTime()
+                  if (!Number.isFinite(msgTs) || msgTs <= 0) continue
                   if (msgTs <= readTs) {
                     latestReadIndex = i
                     break
@@ -1355,11 +1357,13 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                     if (memberReadIndex !== undefined) {
                       return memberReadIndex >= latestMyMsgIndex
                     }
-                    if (!member.lastReadAt) return false
-                    return (
-                      new Date(member.lastReadAt).getTime() >=
-                      new Date(latestMyMsg!.createdAt).getTime()
-                    )
+                    if (!member.lastReadAt || !latestMyMsg!.createdAt) return false
+                    const readTs = new Date(member.lastReadAt).getTime()
+                    const msgTs = new Date(latestMyMsg!.createdAt).getTime()
+                    if (!Number.isFinite(readTs) || !Number.isFinite(msgTs) || msgTs <= 0) {
+                      return false
+                    }
+                    return readTs >= msgTs
                   })
                 : false
 

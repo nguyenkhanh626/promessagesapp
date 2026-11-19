@@ -1080,6 +1080,9 @@ public class ChatServiceImpl implements ChatService {
 
         String previewContent = computeConversationPreview(savedMessage);
         LocalDateTime savedTime = savedMessage.getCreatedAt() != null ? savedMessage.getCreatedAt() : LocalDateTime.now();
+        if (savedMessage.getCreatedAt() == null) {
+            savedMessage.setCreatedAt(savedTime);
+        }
 
         conversation.setLastMessageContent(previewContent);
         conversation.setLastMessageAt(savedTime);
@@ -1201,6 +1204,9 @@ public class ChatServiceImpl implements ChatService {
         }
 
         LocalDateTime savedTime = savedMessage.getCreatedAt() != null ? savedMessage.getCreatedAt() : LocalDateTime.now();
+        if (savedMessage.getCreatedAt() == null) {
+            savedMessage.setCreatedAt(savedTime);
+        }
         conversation.setLastMessageContent(computeConversationPreview(savedMessage));
         conversation.setLastMessageAt(savedTime);
         conversationRepository.save(conversation);
