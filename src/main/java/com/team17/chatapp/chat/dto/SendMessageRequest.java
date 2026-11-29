@@ -26,11 +26,15 @@ public class SendMessageRequest {
     private Long fileSize;
 
     @Builder.Default
-    private boolean important = false;
+    private Boolean important = false;
 
     private UUID replyToId;
 
     public MessageType getMessageType() {
         return messageType != null ? messageType : MessageType.TEXT;
+    }
+
+    public boolean isImportant() {
+        return Boolean.TRUE.equals(important);
     }
 }

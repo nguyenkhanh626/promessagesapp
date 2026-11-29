@@ -1,22 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, CircleHelp, Search, UserRound, LogOut } from 'lucide-react'
+import { ChevronDown, CircleHelp, Search, UserRound, LogOut, Moon, Sun } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { useTheme } from '../context/ThemeContext'
+import { chatService } from '../services/chatService'
+import type { UserPresenceStatus } from '../types/chat'
 
-type PresenceStatus = 'Đang hoạt động' | 'Bận' | 'Không làm phiền' | 'Ngoại tuyến'
+type PresenceStatus = 'Đang hoạt động' | 'Bận' | 'Tạm vắng' | 'Ngoại tuyến'
 
 const presenceStatuses: PresenceStatus[] = [
   'Đang hoạt động',
   'Bận',
-  'Không làm phiền',
+  'Tạm vắng',
   'Ngoại tuyến',
 ]
 
 const statusClass: Record<PresenceStatus, string> = {
   'Đang hoạt động': 'online',
   Bận: 'busy',
-  'Không làm phiền': 'dnd',
+  'Tạm vắng': 'away',
   'Ngoại tuyến': 'offline',
+}
+
+const statusToApi: Record<PresenceStatus, UserPresenceStatus> = {
+  'Đang hoạt động': 'ONLINE',
+  Bận: 'BUSY',
+  'Tạm vắng': 'AWAY',
+  'Ngoại tuyến': 'OFFLINE',
 }
 
 export function TopHeader() {
@@ -26,6 +36,7 @@ export function TopHeader() {
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const { user, logout } = useAuth()
+  const { isDark, toggleTheme } = useTheme()
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
@@ -60,6 +71,15 @@ export function TopHeader() {
 
   const initial = user?.displayName ? user.displayName.charAt(0).toUpperCase() : 'U'
 
+  const handleSelectStatus = async (option: PresenceStatus) => {
+    setStatus(option)
+    try {
+      await chatService.updateMyStatus(statusToApi[option])
+    } catch {
+      // Giữ trạng thái cục bộ nếu mất kết nối tạm thời
+    }
+  }
+
   const handleLogoutClick = async () => {
     setIsAccountMenuOpen(false)
     await logout()
@@ -87,7 +107,17 @@ export function TopHeader() {
       </label>
 
       <div className="header-actions">
-        <button className="icon-button help-button" type="button" aria-label="Trợ giúp">
+        <button
+          className="icon-button theme-toggle-button"
+          type="button"
+          onClick={toggleTheme}
+          title={isDark ? 'Chuyển sang giao diện Sáng (Light Mode)' : 'Chuyển sang giao diện Tối (Dark Mode)'}
+          aria-label={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+        >
+          {isDark ? <Sun size={19} strokeWidth={1.9} /> : <Moon size={19} strokeWidth={1.9} />}
+        </button>
+
+        <button className="icon-button help-button" type="button" aria-label="Trợ giúp" title="Trợ giúp">
           <CircleHelp size={20} strokeWidth={1.8} />
         </button>
 
@@ -141,6 +171,16 @@ export function TopHeader() {
                 Thông tin cá nhân
               </button>
 
+              <button
+                className="menu-item"
+                type="button"
+                role="menuitem"
+                onClick={toggleTheme}
+              >
+                {isDark ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+                {isDark ? 'Chế độ Sáng (Light Mode)' : 'Chế độ Tối (Dark Mode)'}
+              </button>
+
               <div className="status-section">
                 <span className="status-heading">Trạng thái</span>
                 {presenceStatuses.map((option) => (
@@ -150,7 +190,7 @@ export function TopHeader() {
                     type="button"
                     role="menuitemradio"
                     aria-checked={status === option}
-                    onClick={() => setStatus(option)}
+                    onClick={() => handleSelectStatus(option)}
                   >
                     <span className={`presence-dot ${statusClass[option]}`} />
                     {option}
@@ -161,7 +201,7 @@ export function TopHeader() {
 
               <div className="menu-divider" />
               <button
-                className="menu-item text-red-400 hover:text-red-300"
+                className="menu-item text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300"
                 type="button"
                 role="menuitem"
                 onClick={handleLogoutClick}

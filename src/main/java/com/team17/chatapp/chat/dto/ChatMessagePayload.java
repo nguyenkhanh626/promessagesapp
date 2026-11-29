@@ -30,7 +30,11 @@ public class ChatMessagePayload {
     private Long fileSize;
 
     @Builder.Default
-    private boolean important = false;
+    private Boolean important = false;
 
     private UUID replyToId;
+
+    public boolean isImportant() {
+        return Boolean.TRUE.equals(important);
+    }
 }

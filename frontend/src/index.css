@@ -2,14 +2,58 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+:root,
+html[data-theme='light'] {
+  --teams-brand: #5b5fc7;
+  --teams-brand-hover: #4f52b2;
+  --teams-header-bg: #464775;
+  --teams-app-bg: #f5f5f5;
+  --teams-rail-bg: #ebebeb;
+  --teams-sidebar-bg: #f5f5f5;
+  --teams-canvas-bg: #ffffff;
+  --teams-surface: #ffffff;
+  --teams-surface-muted: #faf9f8;
+  --teams-surface-hover: #eae9f5;
+  --teams-input-bg: #ffffff;
+  --teams-border: #e1dfdd;
+  --teams-border-strong: #d1d1d1;
+  --teams-text-primary: #242424;
+  --teams-text-secondary: #616161;
+  --teams-text-muted: #707070;
+  --teams-bubble-other: #f0f0f4;
+
   font-family: Inter, 'Segoe UI', sans-serif;
-  color: #201f1f;
-  background: #f5f5f5;
+  color: var(--teams-text-primary);
+  background: var(--teams-app-bg);
+  color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+html[data-theme='dark'] {
+  --teams-brand: #5b5fc7;
+  --teams-brand-hover: #4f52b2;
+  --teams-header-bg: #1f1f2e;
+  --teams-app-bg: #181818;
+  --teams-rail-bg: #141414;
+  --teams-sidebar-bg: #201f1f;
+  --teams-canvas-bg: #181818;
+  --teams-surface: #242424;
+  --teams-surface-muted: #1e1e1e;
+  --teams-surface-hover: #2d2c2c;
+  --teams-input-bg: #262626;
+  --teams-border: #383838;
+  --teams-border-strong: #484848;
+  --teams-text-primary: #f3f2f1;
+  --teams-text-secondary: #b3b0ad;
+  --teams-text-muted: #8a8886;
+  --teams-bubble-other: #262626;
+
+  color: var(--teams-text-primary);
+  background: var(--teams-app-bg);
+  color-scheme: dark;
 }
 
 * {
@@ -20,6 +64,9 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
+  background: var(--teams-app-bg);
+  color: var(--teams-text-primary);
+  transition: background-color 160ms ease, color 160ms ease;
 }
 
 button,
@@ -31,4 +78,124 @@ select {
 
 #root {
   min-height: 100vh;
+}
+
+/* ==========================================================================
+   Microsoft Teams Light Mode Adaptation for Chat, Modals & Calls Surfaces
+   ========================================================================== */
+html[data-theme='light'] .teams-theme-scope .bg-\[\#181818\] {
+  background-color: #ffffff;
+}
+
+html[data-theme='light'] .teams-theme-scope .bg-\[\#1c1c1e\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#1a1a1a\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#1e1e1e\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#201f1f\] {
+  background-color: #f5f5f5;
+}
+
+html[data-theme='light'] .teams-theme-scope .bg-\[\#242424\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#242428\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#262626\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#292929\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#2a2a2a\] {
+  background-color: #ffffff;
+}
+
+html[data-theme='light'] .teams-theme-scope .bg-\[\#2d2c2c\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#323232\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#333333\] {
+  background-color: #ecebf5;
+}
+
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#252525\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#262626\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#2a2a2a\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#2d2c2c\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#323232\]:hover,
+html[data-theme='light'] .teams-theme-scope .hover\:bg-\[\#383838\]:hover {
+  background-color: #e8e7f2;
+}
+
+html[data-theme='light'] .teams-theme-scope .divide-\[\#2a2a2a\] > :not([hidden]) ~ :not([hidden]),
+html[data-theme='light'] .teams-theme-scope .border-\[\#2c2c2c\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#2f2f35\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#323232\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#383838\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#404040\],
+html[data-theme='light'] .teams-theme-scope .border-\[\#484848\] {
+  border-color: #e1dfdd;
+}
+
+/* Adapt dark-first text utilities on light surfaces while preserving brand/accent badges */
+html[data-theme='light'] .teams-theme-scope :not(.bg-\[\#5B5FC7\]):not(.bg-indigo-600):not(.bg-red-600):not(.bg-emerald-600) > .text-white,
+html[data-theme='light'] .teams-theme-scope h1.text-white,
+html[data-theme='light'] .teams-theme-scope h2.text-white,
+html[data-theme='light'] .teams-theme-scope h3.text-white,
+html[data-theme='light'] .teams-theme-scope h4.text-white,
+html[data-theme='light'] .teams-theme-scope p.text-white,
+html[data-theme='light'] .teams-theme-scope input.text-white,
+html[data-theme='light'] .teams-theme-scope textarea.text-white {
+  color: #242424;
+}
+
+/* Keep white text on purple/colored avatars, buttons, and sent chat bubbles */
+html[data-theme='light'] .teams-theme-scope .bg-\[\#5B5FC7\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#5B5FC7\] .text-white,
+html[data-theme='light'] .teams-theme-scope button.bg-\[\#5B5FC7\],
+html[data-theme='light'] .teams-theme-scope .avatar-badge-white {
+  color: #ffffff !important;
+}
+
+html[data-theme='light'] .teams-theme-scope .text-gray-100,
+html[data-theme='light'] .teams-theme-scope .text-gray-200 {
+  color: #242424;
+}
+
+html[data-theme='light'] .teams-theme-scope .text-gray-300 {
+  color: #424242;
+}
+
+html[data-theme='light'] .teams-theme-scope .text-gray-400,
+html[data-theme='light'] .teams-theme-scope .text-gray-500 {
+  color: #616161;
+}
+
+html[data-theme='light'] .teams-theme-scope .text-indigo-200,
+html[data-theme='light'] .teams-theme-scope .text-indigo-300,
+html[data-theme='light'] .teams-theme-scope .text-\[\#c5c6ff\] {
+  color: #4f52b2;
+}
+
+/* Incoming message bubbles in Light Mode get a soft Teams surface tint */
+html[data-theme='light'] .teams-theme-scope .rounded-bl-none.bg-\[\#262626\] {
+  background-color: #f3f2f7;
+  border-color: #e1dfdd;
+}
+
+/* Dark Mode support for AI Assistant & Whiteboard chrome (keep canvas white) */
+html[data-theme='dark'] .page-content > section.bg-white {
+  background-color: #201f1f;
+  border-color: #383838;
+  color: #f3f2f1;
+}
+
+html[data-theme='dark'] .page-content > section.bg-white > header {
+  border-color: #383838;
+  background-color: #242424;
+}
+
+html[data-theme='dark'] .page-content > section.bg-white .bg-\[\#faf9f8\] {
+  background-color: #181818;
+}
+
+html[data-theme='dark'] .page-content > section.bg-white article .bg-white {
+  background-color: #262626;
+  border-color: #383838;
+  color: #f3f2f1;
+}
+
+html[data-theme='dark'] .page-content > section.bg-white article .bg-\[\#eeefff\] {
+  background-color: #5b5fc7;
+  color: #ffffff;
 }

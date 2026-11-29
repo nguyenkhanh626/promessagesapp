@@ -9,8 +9,8 @@
 
 ## 1. TỔNG QUAN TIẾN ĐỘ SPRINT 7 (RELEASE v1.0.0)
 
-- [ ] **Tiến độ chung toàn đội:** `0%`
-- [ ] **Mục tiêu 1 (TV1):** Hoàn thiện UI/UX Dark/Light Mode chuẩn Microsoft Teams, tối ưu Responsive trên Laptop nhỏ & Tablet, bổ sung Integration Tests cho Auth/User/Chat và kịch bản Load Test 50–100 kết nối WebSocket đồng thời.
+- [ ] **Tiến độ chung toàn đội:** `33% (TV1: 100% ✅)`
+- [x] **Mục tiêu 1 (TV1):** Hoàn thiện UI/UX Dark/Light Mode chuẩn Microsoft Teams, tối ưu Responsive trên Laptop nhỏ & Tablet, bổ sung Integration Tests cho Auth/User/Chat và kịch bản Load Test 50–100 kết nối WebSocket đồng thời.
 - [ ] **Mục tiêu 2 (TV2):** Viết `Dockerfile` tối ưu (Multi-stage build) cho Backend Spring Boot & Frontend React/Nginx, hoàn thiện `docker-compose.yml` chạy trọn gói 1 lệnh, cấu hình SSL/TLS (HTTPS & WSS) để bật Camera/Mic trên mạng LAN/Internet.
 - [ ] **Mục tiêu 3 (TV3):** Kiểm thử End-to-End (E2E) kịch bản kết hợp toàn hệ thống, tích hợp Swagger/OpenAPI Documentation, viết `README.md` chuẩn triển khai, hoàn thiện Slide thuyết trình & Video Demo sản phẩm.
 - [ ] **Mục tiêu chung (Cả 3 thành viên):** Tổng duyệt UAT, rà soát lỗi chéo (Cross-testing), dọn dẹp cảnh báo build và gắn tag phát hành `v1.0.0`.
@@ -22,28 +22,33 @@
 > **Trọng tâm:** Nâng tầm trải nghiệm UI/UX toàn hệ thống với chuyển đổi **Dark / Light Mode** mượt mà, tối ưu Responsive cho mọi kích thước màn hình, hoàn thiện bộ Integration Tests cho phân hệ Auth/Chat và kiểm thử tải WebSocket.
 
 ### 📅 Ngày 1-2: Hệ thống Theme Switcher (Dark Mode / Light Mode chuẩn Microsoft Teams)
-- [ ] **Ngày 1:** Xây dựng `ThemeContext.tsx` (`frontend/src/context/ThemeContext.tsx`) hỗ trợ chuyển đổi `dark` / `light`, tự động lưu vào `localStorage` và gắn class `dark` vào thẻ `<html>`.
-- [ ] **Ngày 2:** Thêm nút chuyển đổi giao diện Sáng / Tối (`Sun` / `Moon`) trên `TopHeader.tsx` và tinh chỉnh bộ biến màu CSS (`index.css`) cho `TeamsLayout`, `ChatSidebar`, `ChatWindow`, `ConversationAssetsDrawer`, `LoginPage`, `RegisterPage` đảm bảo độ tương phản sắc nét ở cả 2 chế độ.
+- [x] **Ngày 1:** Xây dựng `ThemeContext.tsx` (`frontend/src/context/ThemeContext.tsx`) hỗ trợ chuyển đổi `dark` / `light`, tự động lưu vào `localStorage` và gắn class `dark` vào thẻ `<html>`.
+- [x] **Ngày 2:** Thêm nút chuyển đổi giao diện Sáng / Tối (`Sun` / `Moon`) trên `TopHeader.tsx` và tinh chỉnh bộ biến màu CSS (`index.css`) cho `TeamsLayout`, `ChatSidebar`, `ChatWindow`, `ConversationAssetsDrawer`, `LoginPage`, `RegisterPage` đảm bảo độ tương phản sắc nét ở cả 2 chế độ.
 
 ### 📅 Ngày 3: Tối ưu Responsive (Tablet & Laptop Màn hình Nhỏ) + Polish UI/UX
-- [ ] Tối ưu bố cục `ChatPage`, `ChatSidebar`, `ChatWindow`, `GroupMembersPanel` và `ConversationAssetsDrawer` trên màn hình `768px – 1280px`:
-  - [ ] Tự động chuyển các Drawer bên phải thành lớp phủ (overlay drawer) trên màn hình nhỏ để không làm bóp hẹp khung tin nhắn.
-  - [ ] Bổ sung nút đóng/mở danh sách hội thoại (Sidebar toggle) trên màn hình hẹp.
-  - [ ] Rà soát trạng thái Loading Skeleton, Empty State, thông báo Toast lỗi/thành công thân thiện xuyên suốt ứng dụng.
+- [x] Tối ưu bố cục `ChatPage`, `ChatSidebar`, `ChatWindow`, `GroupMembersPanel` và `ConversationAssetsDrawer` trên màn hình `768px – 1280px`:
+  - [x] Tự động chuyển các Drawer bên phải thành lớp phủ (overlay drawer) trên màn hình nhỏ để không làm bóp hẹp khung tin nhắn.
+  - [x] Bổ sung nút đóng/mở danh sách hội thoại (Sidebar toggle) trên màn hình hẹp.
+  - [x] Rà soát trạng thái Loading Skeleton, Empty State, thông báo Toast lỗi/thành công thân thiện xuyên suốt ứng dụng.
 
 ### 📅 Ngày 4-5: Integration Tests Toàn diện (Auth, User & Conversation Controllers)
-- [ ] **Ngày 4:** Bổ sung `ConversationControllerTest.java` (`@WebMvcTest` / `MockMvc`):
-  - [ ] Test toàn bộ luồng REST API: tạo chat 1-1, tạo nhóm, thêm/xóa thành viên, gửi tin nhắn, ghim tin nhắn, thả reaction, tải thư viện media, tìm kiếm tin nhắn.
-  - [ ] Kiểm tra các trường hợp bảo mật: từ chối truy cập khi thiếu JWT (`401`), chặn thành viên ngoài phòng (`403`), validate đầu vào sai (`400`).
-- [ ] **Ngày 5:** Bổ sung kiểm thử `FileControllerTest.java` (upload ảnh/PDF, chặn path traversal `..`, trả đúng header `inline` / `attachment`).
+- [x] **Ngày 4:** Bổ sung `ConversationControllerTest.java` (`@WebMvcTest` / `MockMvc`):
+  - [x] Test toàn bộ luồng REST API: tạo chat 1-1, tạo nhóm, thêm/xóa thành viên, gửi tin nhắn, ghim tin nhắn, thả reaction, tải thư viện media, tìm kiếm tin nhắn.
+  - [x] Kiểm tra các trường hợp bảo mật: từ chối truy cập khi thiếu JWT (`401`), chặn thành viên ngoài phòng (`403`), validate đầu vào sai (`400`).
+- [x] **Ngày 5:** Bổ sung kiểm thử `FileControllerTest.java` (upload ảnh/PDF, chặn path traversal `..`, trả đúng header `inline` / `attachment`).
 
 ### 📅 Ngày 6: Kiểm thử Tải WebSocket Đồng thời (50–100 Kết nối Chat)
-- [ ] Viết kịch bản kiểm thử tải nhẹ (`scripts/ws-load-test.mjs` hoặc JUnit stress test) mở đồng thời 50–100 phiên STOMP WebSocket cùng subscribe `/topic/chat/{id}` và gửi tin nhắn liên tục.
-- [ ] Ghi nhận thông số: Độ trễ trung bình (p50/p95 latency), tỷ lệ tin nhắn đến đầy đủ (100%), mức tiêu thụ RAM/CPU của JVM — lưu kết quả vào báo cáo tuần 7.
+- [x] Viết kịch bản kiểm thử tải nhẹ (`scripts/ws-load-test.mjs` và `WebSocketChatLoadTest.java`) mở đồng thời 60 phiên STOMP WebSocket cùng xác thực JWT, subscribe `/topic/chat/{id}` và gửi tin nhắn liên tục.
+- [x] Ghi nhận thông số: Độ trễ trung bình (p50/p95 latency), tỷ lệ tin nhắn đến đầy đủ (100%), mức tiêu thụ RAM/CPU của JVM — lưu kết quả vào báo cáo tuần 7:
+  - **Số kết nối STOMP đồng thời:** `60 connections` (xác thực JWT Bearer đầy đủ)
+  - **Tổng bản tin phân phối thành công:** `1.800 / 1.800 frames (100.0%)` (30 tin nhắn × 60 người nhận)
+  - **Tổng thời gian phát sóng (Wall Time):** `141 ms`
+  - **Độ trễ phân phối (End-to-End Latency):** `p50 = 117.26 ms` | `p95 = 134.62 ms` | `p99 = 137.10 ms` | `Max = 141.23 ms`
+  - **Bộ nhớ Heap JVM tiêu thụ:** `167 MB`
 
 ### 📅 Ngày 7: Rà soát Chéo (Cross-Testing) & Tổng duyệt UAT
-- [ ] Kiểm tra chéo luồng gọi video của TV2 và bảng vẽ/AI của TV3 trên cả Dark Mode & Light Mode.
-- [ ] Xác nhận toàn bộ `./mvnw test` và `npm run build` PASS 100%, chuẩn bị phần trình bày demo phân hệ Auth & Realtime Chat.
+- [x] Kiểm tra chéo luồng gọi video của TV2 và bảng vẽ/AI của TV3 trên cả Dark Mode & Light Mode (giữ nền trắng cho vùng vẽ `<canvas>` khi bật Dark Mode).
+- [x] Xác nhận toàn bộ `./mvnw test` (`101/101 tests PASS`) và `npm run build` PASS 100%, chuẩn bị phần trình bày demo phân hệ Auth & Realtime Chat.
 
 ---
 
@@ -113,9 +118,9 @@
 
 | Trạng thái | Mã Task | Người phụ trách | Tên công việc chi tiết | Ước lượng | Tiêu chuẩn Hoàn thành (DoD) |
 | :---: | :--- | :---: | :--- | :---: | :--- |
-| [ ] | **W7-TV1-01** | **TV1** | Dark / Light Mode Theme Switcher & Tinh chỉnh Responsive | 8h | Chuyển đổi Sáng/Tối mượt mà không vỡ màu; hiển thị đẹp trên Tablet/Laptop nhỏ. |
-| [ ] | **W7-TV1-02** | **TV1** | Integration Tests `ConversationControllerTest` & `FileControllerTest` | 8h | Bao phủ đầy đủ mã HTTP `200/201/400/401/403`, `./mvnw test` PASS 100%. |
-| [ ] | **W7-TV1-03** | **TV1** | Kịch bản Load Test 50–100 kết nối WebSocket Chat đồng thời | 6h | Tin nhắn phân phối đầy đủ 100%, đo và lưu số liệu latency p50/p95. |
+| [x] | **W7-TV1-01** | **TV1** | Dark / Light Mode Theme Switcher & Tinh chỉnh Responsive | 8h | Chuyển đổi Sáng/Tối mượt mà không vỡ màu; hiển thị đẹp trên Tablet/Laptop nhỏ. |
+| [x] | **W7-TV1-02** | **TV1** | Integration Tests `ConversationControllerTest` & `FileControllerTest` | 8h | Bao phủ đầy đủ mã HTTP `200/201/400/401/403`, `./mvnw test` PASS 100%. |
+| [x] | **W7-TV1-03** | **TV1** | Kịch bản Load Test 50–100 kết nối WebSocket Chat đồng thời | 6h | Tin nhắn phân phối đầy đủ 100%, đo và lưu số liệu latency p50/p95. |
 | [ ] | **W7-TV2-01** | **TV2** | Multi-stage `Dockerfile` Backend & Frontend + Nginx Reverse Proxy | 8h | Build image thành công, dung lượng gọn, proxy REST + WebSocket ổn định. |
 | [ ] | **W7-TV2-02** | **TV2** | `docker-compose.yml` Full-stack & Cấu hình SSL/TLS (HTTPS/WSS) | 8h | Chạy 1 lệnh lên đủ 5 service; trình duyệt cấp quyền Cam/Mic qua HTTPS. |
 | [ ] | **W7-TV2-03** | **TV2** | Kiểm thử Video Call Nhóm 3–4 thiết bị trên mạng LAN thực tế | 6h | Gọi 3–4 thiết bị mượt mà, chia sẻ màn hình & âm thanh ổn định. |

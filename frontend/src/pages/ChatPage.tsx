@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { AlertCircle, CheckCircle2, X } from 'lucide-react'
 import { ChatSidebar } from '../components/chat/ChatSidebar'
 import { ChatWindow } from '../components/chat/ChatWindow'
 import { ConversationAssetsDrawer } from '../components/chat/ConversationAssetsDrawer'
@@ -49,9 +50,23 @@ export const ChatPage: React.FC = () => {
   const [searchResults, setSearchResults] = useState<User[]>([])
   const [isSearching, setIsSearching] = useState(false)
   const [isSending, setIsSending] = useState(false)
+  const [isLoadingConversations, setIsLoadingConversations] = useState(true)
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
+  const [toast, setToast] = useState<{ type: 'error' | 'success'; message: string } | null>(null)
+
+  const showToast = useCallback((message: string, type: 'error' | 'success' = 'error') => {
+    setToast({ type, message })
+  }, [])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [toast])
 
   // 1. Tải danh sách các cuộc trò chuyện của người dùng
   const loadConversations = useCallback(async () => {
+    setIsLoadingConversations(true)
     try {
       const data = await chatService.getConversations()
       setConversations(data)
@@ -60,8 +75,11 @@ export const ChatPage: React.FC = () => {
       }
     } catch (err) {
       console.error('Không thể tải danh sách cuộc trò chuyện:', err)
+      showToast('Không thể tải danh sách hội thoại. Vui lòng kiểm tra kết nối máy chủ.')
+    } finally {
+      setIsLoadingConversations(false)
     }
-  }, [activeConversation])
+  }, [activeConversation, showToast])
 
   useEffect(() => {
     loadConversations()
@@ -374,8 +392,9 @@ export const ChatPage: React.FC = () => {
         })
         handleIncomingMessage(sentMsg)
       }
-    } catch (err) {
+      } catch (err) {
       console.error('Lỗi gửi tin nhắn:', err)
+      showToast('Không thể gửi tin nhắn. Vui lòng thử lại.')
     } finally {
       setIsSending(false)
     }
@@ -513,21 +532,79 @@ export const ChatPage: React.FC = () => {
     }
   }
 
+  const isRightOverlayOpen =
+    Boolean(activeConversation) &&
+    ((activeConversation?.type === 'GROUP' && showMembersPanel) || Boolean(assetsDrawerTab))
+
   return (
-    <div className="flex h-full w-full overflow-hidden">
-      <ChatSidebar
-        conversations={conversations}
-        activeConversationId={activeConversation?.id || null}
-        onSelectConversation={(conv) => setActiveConversation(conv)}
-        onStartDirectChat={handleStartDirectChat}
-        onOpenCreateGroup={() => setShowCreateGroupModal(true)}
-        onOpenDirectory={() => setShowDirectoryModal(true)}
-        currentUserStatus={myStatus}
-        onChangeMyStatus={handleChangeMyStatus}
-        searchResults={searchResults}
-        onSearchUsers={handleSearchUsers}
-        isSearching={isSearching}
-      />
+    <div className="teams-chat-shell relative flex h-full w-full overflow-hidden">
+      {/* Toast thông báo trạng thái / lỗi thân thiện */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-5 right-5 z-50 flex items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-medium shadow-2xl transition-all ${
+            toast.type === 'success'
+              ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200'
+              : 'border-red-500/40 bg-red-950/90 text-red-200'
+          }`}
+        >
+          {toast.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+          <span>{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="ml-1 rounded p-0.5 opacity-75 hover:opacity-100"
+            aria-label="Đóng thông báo"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Lớp phủ mờ cho Sidebar hội thoại trên màn hình nhỏ (< 1024px) */}
+      {isMobileSidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/50 backdrop-blur-[1px] lg:hidden"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Sidebar danh sách hội thoại: cố định trên Desktop (>= 1024px), trượt overlay trên Tablet/Mobile */}
+      <div
+        className={`h-full shrink-0 transition-transform duration-200 ease-out max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-40 max-lg:shadow-2xl ${
+          isMobileSidebarOpen ? 'max-lg:translate-x-0' : 'max-lg:-translate-x-full'
+        }`}
+      >
+        <ChatSidebar
+          conversations={conversations}
+          activeConversationId={activeConversation?.id || null}
+          isLoadingConversations={isLoadingConversations}
+          onSelectConversation={(conv) => {
+            setActiveConversation(conv)
+            setIsMobileSidebarOpen(false)
+          }}
+          onStartDirectChat={(user) => {
+            handleStartDirectChat(user)
+            setIsMobileSidebarOpen(false)
+          }}
+          onOpenCreateGroup={() => {
+            setShowCreateGroupModal(true)
+            setIsMobileSidebarOpen(false)
+          }}
+          onOpenDirectory={() => {
+            setShowDirectoryModal(true)
+            setIsMobileSidebarOpen(false)
+          }}
+          onCloseMobileSidebar={() => setIsMobileSidebarOpen(false)}
+          currentUserStatus={myStatus}
+          onChangeMyStatus={handleChangeMyStatus}
+          searchResults={searchResults}
+          onSearchUsers={handleSearchUsers}
+          isSearching={isSearching}
+        />
+      </div>
 
       <ChatWindow
         conversation={activeConversation}
@@ -550,33 +627,55 @@ export const ChatPage: React.FC = () => {
         jumpToMessageId={jumpToMessageId}
         onClearJumpToMessage={() => setJumpToMessageId(null)}
         onPreviewFile={(file) => setPreviewFile(file)}
+        onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
       />
 
-      {activeConversation && activeConversation.type === 'GROUP' && showMembersPanel && (
-        <GroupMembersPanel
-          conversation={activeConversation}
-          members={groupMembers}
-          currentUserId={currentUser?.id}
-          onClose={() => setShowMembersPanel(false)}
-          onAddMembers={handleAddMembers}
-          onRemoveMember={handleRemoveMember}
-          searchResults={searchResults}
-          onSearchUsers={handleSearchUsers}
+      {/* Lớp phủ mờ cho Drawer bên phải trên Tablet & Laptop nhỏ (< 1280px) */}
+      {isRightOverlayOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 backdrop-blur-[1px] xl:hidden"
+          onClick={() => {
+            setShowMembersPanel(false)
+            setAssetsDrawerTab(null)
+          }}
+          aria-hidden="true"
         />
       )}
 
+      {activeConversation && activeConversation.type === 'GROUP' && showMembersPanel && (
+        <div className="h-full shrink-0 max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-40 max-xl:shadow-2xl">
+          <GroupMembersPanel
+            conversation={activeConversation}
+            members={groupMembers}
+            currentUserId={currentUser?.id}
+            onClose={() => setShowMembersPanel(false)}
+            onAddMembers={handleAddMembers}
+            onRemoveMember={handleRemoveMember}
+            searchResults={searchResults}
+            onSearchUsers={handleSearchUsers}
+          />
+        </div>
+      )}
+
       {activeConversation && assetsDrawerTab && (
-        <ConversationAssetsDrawer
-          activeTab={assetsDrawerTab}
-          onTabChange={(tab) => setAssetsDrawerTab(tab)}
-          pinnedMessages={pinnedMessages}
-          mediaItems={mediaItems}
-          isLoadingMedia={isLoadingMedia}
-          onClose={() => setAssetsDrawerTab(null)}
-          onJumpToMessage={(messageId) => setJumpToMessageId(messageId)}
-          onUnpinMessage={handleUnpinById}
-          onPreviewFile={(file) => setPreviewFile(file)}
-        />
+        <div className="h-full shrink-0 max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-40 max-xl:shadow-2xl">
+          <ConversationAssetsDrawer
+            activeTab={assetsDrawerTab}
+            onTabChange={(tab) => setAssetsDrawerTab(tab)}
+            pinnedMessages={pinnedMessages}
+            mediaItems={mediaItems}
+            isLoadingMedia={isLoadingMedia}
+            onClose={() => setAssetsDrawerTab(null)}
+            onJumpToMessage={(messageId) => {
+              setJumpToMessageId(messageId)
+              if (window.innerWidth < 1280) {
+                setAssetsDrawerTab(null)
+              }
+            }}
+            onUnpinMessage={handleUnpinById}
+            onPreviewFile={(file) => setPreviewFile(file)}
+          />
+        </div>
       )}
 
       <FilePreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />
