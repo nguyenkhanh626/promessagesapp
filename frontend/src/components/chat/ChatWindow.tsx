@@ -32,6 +32,7 @@ import { chatService } from '../../services/chatService'
 import { STATUS_CONFIG } from './UserDirectoryModal'
 import { AiMessageContent } from './AiMessageContent'
 import { ChatSummaryModal } from './ChatSummaryModal'
+import { SmartReplyBar } from './SmartReplyBar'
 import { isPdfFile, type PreviewableFile } from './FilePreviewModal'
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const
@@ -102,6 +103,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [aiError, setAiError] = useState<string | null>(null)
   const [isAiSending, setIsAiSending] = useState(false)
   const [showSummaryModal, setShowSummaryModal] = useState(false)
+  const [smartReplies, setSmartReplies] = useState<string[]>([])
+  const [isLoadingSmartReplies, setIsLoadingSmartReplies] = useState(false)
+  const [smartReplyError, setSmartReplyError] = useState<string | null>(null)
 
   // Trạng thái tìm kiếm tin nhắn trong hội thoại
   const [showMessageSearch, setShowMessageSearch] = useState(false)
@@ -121,6 +125,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const typingTimeoutRef = useRef<any>(null)
   const isTypingSentRef = useRef<boolean>(false)
   const aiRequestRef = useRef<AbortController | null>(null)
+  const smartReplyRequestRef = useRef(0)
   const { startCall, joinGroupCall, callStatus } = useCall()
 
   // Kiểm tra phòng họp nhóm có đang diễn ra không
@@ -195,6 +200,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     setAiError(null)
     setIsAiSending(false)
     setShowSummaryModal(false)
+    smartReplyRequestRef.current += 1
+    setSmartReplies([])
+    setIsLoadingSmartReplies(false)
+    setSmartReplyError(null)
     setSelectedFile(null)
     setFilePreviewUrl(null)
     setInputText('')
@@ -308,6 +317,35 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     }
     setSelectedFile(null)
     setFilePreviewUrl(null)
+  }
+
+  const handleRequestSmartReplies = async () => {
+    if (!conversation || isLoadingSmartReplies) return
+    const requestId = ++smartReplyRequestRef.current
+    setSmartReplies([])
+    setSmartReplyError(null)
+    setIsLoadingSmartReplies(true)
+    try {
+      const response = await aiService.getSmartReplies(conversation.id)
+      if (smartReplyRequestRef.current === requestId) {
+        setSmartReplies(response.suggestions)
+      }
+    } catch (requestError) {
+      if (smartReplyRequestRef.current === requestId) {
+        setSmartReplyError(requestError instanceof Error
+          ? requestError.message
+          : 'Không thể tạo gợi ý trả lời. Vui lòng thử lại.')
+      }
+    } finally {
+      if (smartReplyRequestRef.current === requestId) {
+        setIsLoadingSmartReplies(false)
+      }
+    }
+  }
+
+  const handleSelectSmartReply = (suggestion: string) => {
+    setInputText(suggestion)
+    inputRef.current?.focus()
   }
 
   const handleSend = async (e?: React.FormEvent) => {
@@ -1231,6 +1269,14 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           className="hidden"
         />
 
+        <SmartReplyBar
+          suggestions={smartReplies}
+          isLoading={isLoadingSmartReplies}
+          error={smartReplyError}
+          onRequest={handleRequestSmartReplies}
+          onSelect={handleSelectSmartReply}
+        />
+
         <form onSubmit={handleSend} className="flex items-center gap-2">
           <div
             className={`flex-1 flex items-center bg-[#181818] border rounded-xl px-4 py-2 transition-colors ${
@@ -1323,6 +1369,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       {showSummaryModal && conversation && (
         <ChatSummaryModal
           conversationId={conversation.id}
+          conversationName={conversation.name}
           onClose={() => setShowSummaryModal(false)}
         />
       )}

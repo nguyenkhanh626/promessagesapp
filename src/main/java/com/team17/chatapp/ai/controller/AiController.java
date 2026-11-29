@@ -6,8 +6,11 @@ import com.team17.chatapp.ai.dto.AiPromptRequest;
 import com.team17.chatapp.ai.dto.AiPromptResponse;
 import com.team17.chatapp.ai.dto.ChatSummaryRequest;
 import com.team17.chatapp.ai.dto.ChatSummaryResponse;
+import com.team17.chatapp.ai.dto.SmartReplyResponse;
 import com.team17.chatapp.ai.service.AiClientService;
+import com.team17.chatapp.ai.service.AiRateLimiterService;
 import com.team17.chatapp.ai.service.ChatSummarizerService;
+import com.team17.chatapp.ai.service.SmartReplyService;
 import com.team17.chatapp.auth.entity.User;
 import com.team17.chatapp.auth.repository.UserRepository;
 import com.team17.chatapp.chat.dto.MessageDto;
@@ -20,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.data.domain.Page;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -34,8 +38,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.util.UUID;
 import java.util.Comparator;
+import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.Collectors;
 
@@ -46,6 +50,8 @@ public class AiController {
 
     private final AiClientService aiClientService;
     private final ChatSummarizerService chatSummarizerService;
+    private final SmartReplyService smartReplyService;
+    private final AiRateLimiterService aiRateLimiterService;
     private final ChatService chatService;
     private final UserRepository userRepository;
     private final AsyncTaskExecutor aiStreamingExecutor;
@@ -53,11 +59,15 @@ public class AiController {
     public AiController(
             AiClientService aiClientService,
             ChatSummarizerService chatSummarizerService,
+            SmartReplyService smartReplyService,
+            AiRateLimiterService aiRateLimiterService,
             ChatService chatService,
             UserRepository userRepository,
             @Qualifier("aiStreamingExecutor") AsyncTaskExecutor aiStreamingExecutor) {
         this.aiClientService = aiClientService;
         this.chatSummarizerService = chatSummarizerService;
+        this.smartReplyService = smartReplyService;
+        this.aiRateLimiterService = aiRateLimiterService;
         this.chatService = chatService;
         this.userRepository = userRepository;
         this.aiStreamingExecutor = aiStreamingExecutor;
@@ -71,7 +81,13 @@ public class AiController {
 
     @PostMapping("/test-prompt")
     public ResponseEntity<ApiResponse<AiPromptResponse>> testPrompt(
-            @Valid @RequestBody AiPromptRequest request) {
+            @Valid @RequestBody AiPromptRequest request,
+            Authentication authentication) {
+        User user = getAuthenticatedUser(authentication);
+        long retryAfter = aiRateLimiterService.tryAcquire(user.getId());
+        if (retryAfter > 0) {
+            return tooManyRequests(retryAfter);
+        }
         AiPromptResponse response = aiClientService.sendPrompt(request);
         if (!"OK".equals(response.status())) {
             ApiResponse<AiPromptResponse> error = ApiResponse.<AiPromptResponse>builder()
@@ -90,9 +106,26 @@ public class AiController {
             @Valid @RequestBody(required = false) ChatSummaryRequest request,
             Authentication authentication) {
         User user = getAuthenticatedUser(authentication);
+        long retryAfter = aiRateLimiterService.tryAcquire(user.getId());
+        if (retryAfter > 0) {
+            return tooManyRequests(retryAfter);
+        }
         ChatSummaryResponse response = chatSummarizerService.summarize(
                 conversationId, user.getId(), request);
         return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
+    @PostMapping("/conversations/{conversationId}/smart-replies")
+    public ResponseEntity<ApiResponse<SmartReplyResponse>> smartReplies(
+            @PathVariable UUID conversationId,
+            Authentication authentication) {
+        User user = getAuthenticatedUser(authentication);
+        long retryAfter = aiRateLimiterService.tryAcquire(user.getId());
+        if (retryAfter > 0) {
+            return tooManyRequests(retryAfter);
+        }
+        return ResponseEntity.ok(ApiResponse.success(
+                smartReplyService.suggest(conversationId, user.getId())));
     }
 
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -102,6 +135,10 @@ public class AiController {
         User user = getAuthenticatedUser(authentication);
         Page<MessageDto> recentMessages = chatService.getConversationMessages(
                 request.conversationId(), user.getId(), 0, 20);
+        long retryAfter = aiRateLimiterService.tryAcquire(user.getId());
+        if (retryAfter > 0) {
+            return tooManyRequests(retryAfter);
+        }
         String context = recentMessages.getContent().stream()
                 .filter(message -> message.getMessageType() == MessageType.TEXT)
                 .sorted(Comparator.comparing(MessageDto::getCreatedAt))
@@ -162,6 +199,12 @@ public class AiController {
         }
         return userRepository.findByEmail(authentication.getName())
                 .orElseThrow(() -> new AppException("Người dùng không tồn tại", HttpStatus.NOT_FOUND));
+    }
+
+    private <T> ResponseEntity<ApiResponse<T>> tooManyRequests(long retryAfterSeconds) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfterSeconds))
+                .body(ApiResponse.error("Bạn đã gửi quá nhiều yêu cầu AI. Vui lòng thử lại sau."));
     }
 
     private String truncate(String value, int maxLength) {
