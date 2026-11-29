@@ -17,5 +17,11 @@ public class TypingEventPayload {
     private UUID userId;
     private String displayName;
     private String avatarUrl;
-    private boolean typing;
+
+    @Builder.Default
+    private Boolean typing = false;
+
+    public boolean isTyping() {
+        return Boolean.TRUE.equals(typing);
+    }
 }

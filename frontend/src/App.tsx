@@ -4,6 +4,7 @@ import { TopHeader } from './components/TopHeader'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { AuthProvider } from './context/AuthContext'
 import { CallProvider } from './context/CallContext'
+import { ThemeProvider } from './context/ThemeContext'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
@@ -29,7 +30,7 @@ function TeamsLayout() {
       <TopHeader />
       <div className="teams-workspace">
         <ActivityBar />
-        <main className="page-content overflow-hidden">
+        <main className="page-content teams-theme-scope overflow-hidden">
           <ErrorBoundary>
             <Routes>
               <Route path="/" element={<Navigate to="/chat" replace />} />
@@ -69,25 +70,27 @@ function TeamsLayout() {
 function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <CallProvider>
-          <Routes>
-            {/* Public Routes */}
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
+      <ThemeProvider>
+        <AuthProvider>
+          <CallProvider>
+            <Routes>
+              {/* Public Routes */}
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
 
-            {/* Protected Dashboard Routes */}
-            <Route
-              path="/*"
-              element={
-                <ProtectedRoute>
-                  <TeamsLayout />
-                </ProtectedRoute>
-              }
-            />
-          </Routes>
-        </CallProvider>
-      </AuthProvider>
+              {/* Protected Dashboard Routes */}
+              <Route
+                path="/*"
+                element={
+                  <ProtectedRoute>
+                    <TeamsLayout />
+                  </ProtectedRoute>
+                }
+              />
+            </Routes>
+          </CallProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   )
 }

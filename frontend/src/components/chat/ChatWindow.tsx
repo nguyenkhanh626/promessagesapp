@@ -10,6 +10,7 @@ import {
   Image as ImageIcon,
   MessageSquare,
   MoreVertical,
+  PanelLeft,
   Paperclip,
   Phone,
   Pin,
@@ -70,6 +71,7 @@ interface ChatWindowProps {
   jumpToMessageId?: string | null
   onClearJumpToMessage?: () => void
   onPreviewFile?: (file: PreviewableFile) => void
+  onOpenMobileSidebar?: () => void
 }
 
 export const ChatWindow: React.FC<ChatWindowProps> = ({
@@ -93,6 +95,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   jumpToMessageId = null,
   onClearJumpToMessage,
   onPreviewFile,
+  onOpenMobileSidebar,
 }) => {
   const [inputText, setInputText] = useState('')
   const [isImportant, setIsImportant] = useState(false)
@@ -497,6 +500,16 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         <p className="text-sm text-gray-500 max-w-sm text-center">
           Chọn một cuộc trò chuyện từ danh sách bên trái, tạo nhóm chat mới hoặc tra cứu danh bạ người dùng.
         </p>
+        {onOpenMobileSidebar && (
+          <button
+            type="button"
+            onClick={onOpenMobileSidebar}
+            className="lg:hidden mt-5 inline-flex items-center gap-2 rounded-lg bg-[#5B5FC7] hover:bg-[#4f52b2] px-4 py-2 text-xs font-semibold text-white shadow-md transition-colors"
+          >
+            <PanelLeft size={16} />
+            <span>Mở danh sách hội thoại</span>
+          </button>
+        )}
       </div>
     )
   }
@@ -510,8 +523,19 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   return (
     <div className="flex-1 h-full flex flex-col bg-[#181818] text-white min-w-0">
       {/* Header cuộc trò chuyện */}
-      <header className="h-16 px-6 border-b border-[#383838] bg-[#201f1f] flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="h-16 px-3 sm:px-6 border-b border-[#383838] bg-[#201f1f] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          {onOpenMobileSidebar && (
+            <button
+              type="button"
+              onClick={onOpenMobileSidebar}
+              className="lg:hidden h-9 w-9 rounded-lg flex items-center justify-center text-gray-300 hover:text-white hover:bg-[#383838] shrink-0 transition-colors"
+              title="Mở danh sách hội thoại"
+              aria-label="Mở danh sách hội thoại"
+            >
+              <PanelLeft size={18} />
+            </button>
+          )}
           <div className="relative h-10 w-10 rounded-full overflow-hidden bg-[#5B5FC7] shrink-0">
             {conversation.avatarUrl ? (
               <img src={conversation.avatarUrl} alt={conversation.name} className="h-full w-full object-cover" />
