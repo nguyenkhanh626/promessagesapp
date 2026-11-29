@@ -7,6 +7,7 @@ import type {
   AiPromptResponse,
   ChatSummary,
   ChatSummaryRequest,
+  SmartReplyResponse,
 } from '../types/ai'
 
 export const aiService = {
@@ -38,6 +39,14 @@ export const aiService = {
     const response = await apiClient.post<ApiResponse<ChatSummary>>(
       `/ai/conversations/${conversationId}/summarize`,
       request
+    )
+    return response.data.data
+  },
+
+  async getSmartReplies(conversationId: string): Promise<SmartReplyResponse> {
+    const response = await apiClient.post<ApiResponse<SmartReplyResponse>>(
+      `/ai/conversations/${conversationId}/smart-replies`,
+      {}
     )
     return response.data.data
   },

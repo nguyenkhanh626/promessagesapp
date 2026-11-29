@@ -34,7 +34,16 @@ export interface ChatSummaryActionItem {
 export interface ChatSummary {
   summary: string
   keyTopics: string[]
+  decisions: string[]
+  participants: string[]
+  meetingStartedAt: string
+  meetingEndedAt: string
   actionItems: ChatSummaryActionItem[]
   messageCount: number
+  generatedAt: string
+}
+
+export interface SmartReplyResponse {
+  suggestions: string[]
   generatedAt: string
 }

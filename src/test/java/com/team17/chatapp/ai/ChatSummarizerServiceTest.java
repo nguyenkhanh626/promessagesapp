@@ -60,6 +60,7 @@ class ChatSummarizerServiceTest {
         when(aiClientService.isConfigured()).thenReturn(true);
         when(aiClientService.sendPrompt(any())).thenReturn(new AiPromptResponse("""
                 {"summary":"Nhóm thống nhất lịch hoàn thành.","keyTopics":["Thiết kế"],
+                "decisions":["Hoàn thành vào thứ Sáu."],
                 "actionItems":[{"assignee":"An","description":"Hoàn thành bản thiết kế"}]}
                 """, "OK", 80));
 
@@ -67,7 +68,11 @@ class ChatSummarizerServiceTest {
 
         assertEquals("Nhóm thống nhất lịch hoàn thành.", result.summary());
         assertEquals(List.of("Thiết kế"), result.keyTopics());
+        assertEquals(List.of("Hoàn thành vào thứ Sáu."), result.decisions());
         assertEquals("An", result.actionItems().get(0).assignee());
+        assertEquals(List.of("An"), result.participants());
+        assertEquals(message.getCreatedAt(), result.meetingStartedAt());
+        assertEquals(message.getCreatedAt(), result.meetingEndedAt());
         assertEquals(1, result.messageCount());
         verify(chatService).getConversationMessages(conversationId, userId, 0, 20);
     }
