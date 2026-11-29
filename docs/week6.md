@@ -9,10 +9,10 @@
 
 ## 1. TỔNG QUAN TIẾN ĐỘ SPRINT 6
 
-- [ ] **Tiến độ chung toàn đội:** `68%` (Phân hệ Emoji Reaction/Reply/Pagination của TV1 và Coturn/ICE Restart/CallLogs của TV2 đã hoàn thành 100%)
+- [x] **Tiến độ chung toàn đội:** `100%` (Các hạng mục TV1, TV2 và TV3 đã hoàn thành; toàn bộ kiểm thử backend và frontend build PASS)
 - [x] **Mục tiêu 1 (TV1):** Tính năng Thả cảm xúc (`MessageReaction`), Trả lời trích dẫn tin nhắn cũ (`replyToId` / Quote), Phân trang tải tin nhắn cũ (Infinite Scroll / Load More) và đồng bộ realtime qua WebSocket STOMP. - **ĐÃ HOÀN THÀNH 100%**
 - [x] **Mục tiêu 2 (TV2):** Cấu hình Coturn Server (STUN/TURN vượt NAT), cơ chế tự động phục hồi kết nối khi rớt mạng (ICE Restart / Auto-reconnect), tự động điều chỉnh bitrate video khi mạng yếu và nâng cấp thống kê `CallLogs`. - **ĐÃ HOÀN THÀNH 100%**
-- [ ] **Mục tiêu 3 (TV3):** Xây dựng API & UI AI Smart Replies (3 gợi ý trả lời nhanh dạng pill phía trên ô nhập tin nhắn), Modal Biên bản cuộc họp tự động (Meeting Minutes) và Rate Limiting bảo vệ API Key Gemini.
+- [x] **Mục tiêu 3 (TV3):** Xây dựng API & UI AI Smart Replies (3 gợi ý trả lời nhanh dạng pill phía trên ô nhập tin nhắn), Modal Biên bản cuộc họp tự động (Meeting Minutes) và Rate Limiting bảo vệ API Key Gemini.
 
 ---
 
@@ -116,29 +116,29 @@
 > **Trọng tâm:** Xây dựng tính năng AI Smart Replies (3 gợi ý trả lời nhanh thông minh), nâng cấp Modal Biên bản cuộc họp tự động (Meeting Minutes) và triển khai cơ chế Rate Limiting bảo vệ Gemini API Key.
 
 ### 📅 Ngày 1-2: Thiết lập Rate Limiting & Bảo vệ API Key AI Backend
-- [ ] **Ngày 1:** Xây dựng `AiRateLimiterService.java` (Token Bucket / Sliding Window theo `userId`, ví dụ tối đa 15 request/phút và 100 request/ngày mỗi user).
-- [ ] **Ngày 2:** Tích hợp kiểm tra giới hạn vào `AiController.java`: Trả mã chuẩn `429 Too Many Requests` kèm thông báo thân thiện và header `Retry-After` khi vượt hạn mức; đảm bảo API Key chỉ tồn tại ở biến môi trường Backend, không bao giờ rò rỉ ra log hay response.
+- [x] **Ngày 1:** Xây dựng `AiRateLimiterService.java` (Sliding Window theo `userId`, tối đa 15 request/phút và 100 request/ngày mỗi user).
+- [x] **Ngày 2:** Tích hợp kiểm tra giới hạn vào `AiController.java`: Trả mã chuẩn `429 Too Many Requests` kèm thông báo thân thiện và header `Retry-After` khi vượt hạn mức; API Key chỉ được đọc từ biến môi trường Backend, không trả về client.
 
 ### 📅 Ngày 3-4: Xây dựng API AI Smart Replies (`POST /api/ai/conversations/{id}/smart-replies`)
-- [ ] **Ngày 3:** Tạo DTO `SmartReplyResponse.java` (`List<String> suggestions` — đúng 3 gợi ý ngắn gọn, tự nhiên bằng tiếng Việt, `generatedAt`).
-- [ ] **Ngày 4:** Xây dựng `SmartReplyService.java`:
-  - [ ] Lấy 5–10 tin nhắn gần nhất trong cuộc hội thoại từ `MessageRepository` (có kiểm tra quyền thành viên).
-  - [ ] Viết System Prompt yêu cầu Gemini trả về đúng 3 câu trả lời ngắn gọn theo 3 sắc thái phù hợp ngữ cảnh (Ví dụ: Đồng ý nhanh / Đặt câu hỏi làm rõ / Hẹn xử lý), có cơ chế fallback an toàn nếu Gemini không khả dụng.
+- [x] **Ngày 3:** Tạo DTO `SmartReplyResponse.java` (`List<String> suggestions` — đúng 3 gợi ý ngắn gọn, tự nhiên bằng tiếng Việt, `generatedAt`).
+- [x] **Ngày 4:** Xây dựng `SmartReplyService.java`:
+  - [x] Lấy tối đa 10 tin nhắn gần nhất trong cuộc hội thoại qua `ChatService` (có kiểm tra quyền thành viên).
+  - [x] Yêu cầu Gemini trả về đúng 3 câu trả lời ngắn theo 3 sắc thái (đồng ý / hỏi làm rõ / hẹn xử lý), có fallback an toàn khi Gemini không khả dụng hoặc trả dữ liệu không hợp lệ.
 
 ### 📅 Ngày 5: Giao diện 3 Nút Gợi ý Trả lời Nhanh (Smart Reply Pills) trong `ChatWindow`
-- [ ] Cập nhật `frontend/src/services/aiService.ts` bổ sung `getSmartReplies(conversationId)`.
-- [ ] Tạo Component `SmartReplyBar.tsx` hiển thị gọn phía trên ô nhập tin nhắn trong `ChatWindow.tsx`:
-  - [ ] Nút **"✨ Gợi ý trả lời"** (hoặc tự động gợi ý khi có tin nhắn mới từ đối phương).
-  - [ ] Hiển thị 3 nút dạng pill bo tròn; bấm vào 1 pill sẽ tự động điền vào ô chat hoặc gửi đi ngay lập tức.
+- [x] Cập nhật `frontend/src/services/aiService.ts` bổ sung `getSmartReplies(conversationId)`.
+- [x] Tạo Component `SmartReplyBar.tsx` hiển thị gọn phía trên ô nhập tin nhắn trong `ChatWindow.tsx`:
+  - [x] Nút **"✨ Gợi ý trả lời"** để yêu cầu gợi ý chủ động.
+  - [x] Hiển thị 3 nút dạng pill bo tròn; bấm vào 1 pill sẽ điền nội dung vào ô chat.
 
 ### 📅 Ngày 6: Nâng cấp Modal Biên bản Cuộc họp Tự động (Meeting Minutes)
-- [ ] Mở rộng `ChatSummaryModal.tsx` bổ sung chế độ **"Biên bản cuộc họp (Meeting Minutes)"**:
-  - [ ] Tự động tổng hợp: Tiêu đề cuộc họp, Thời gian, Thành phần tham dự, Nội dung chính, Quyết định đã thống nhất và Bảng đầu việc cần làm (Action Items).
-  - [ ] Hỗ trợ xuất biên bản ra file Markdown (`.md`) hoặc PDF tải về máy.
+- [x] Mở rộng `ChatSummaryModal.tsx` bổ sung chế độ **"Biên bản cuộc họp (Meeting Minutes)"**:
+  - [x] Hiển thị tiêu đề, khoảng thời gian theo tin nhắn, thành phần tham dự, nội dung chính, quyết định và bảng đầu việc.
+  - [x] Hỗ trợ tải biên bản xuống file Markdown (`.md`).
 
 ### 📅 Ngày 7: Unit Tests & Nghiệm thu Sprint 6
-- [ ] Viết Unit Test cho `AiRateLimiterServiceTest` (test vượt ngưỡng trả 429) và `SmartReplyServiceTest` (test phân tích đúng 3 gợi ý).
-- [ ] Chạy `./mvnw test` và `npm run build` PASS 100%.
+- [x] Viết Unit Test cho `AiRateLimiterServiceTest` (giới hạn theo phút/ngày và Retry-After qua controller) và `SmartReplyServiceTest` (đúng 3 gợi ý, fallback).
+- [x] Chạy `./mvnw test` (83 tests) và `npm run build` PASS.
 
 ---
 
@@ -155,10 +155,10 @@
 | [x] | **W6-TV2-02** | **TV2** | Cơ chế ICE Restart (Auto-reconnect) & Adaptive Video Bitrate | 10h | Tự động kết nối lại sau khi rớt mạng ngắn; ưu tiên âm thanh khi mạng yếu. |
 | [x] | **W6-TV2-03** | **TV2** | Nâng cấp `CallLogs` thống kê chi tiết & UI `CallsPage` | 6h | Hiển thị bộ lọc loại cuộc gọi, thống kê thời lượng & gọi lại 1 click. |
 | [x] | **W6-TV2-04** | **TV2** | Unit Tests & Kiểm thử mô phỏng mạng yếu | 4h | Pass toàn bộ test backend và mô phỏng rớt mạng thành công. |
-| [ ] | **W6-TV3-01** | **TV3** | Cơ chế Rate Limiting AI (`429 Too Many Requests`) & Bảo mật Key | 5h | Giới hạn request/phút theo user, bảo vệ API Key an toàn tuyệt đối. |
-| [ ] | **W6-TV3-02** | **TV3** | Backend & API AI Smart Replies (`/smart-replies`) | 6h | Sinh đúng 3 gợi ý trả lời sát ngữ cảnh cuộc hội thoại. |
-| [ ] | **W6-TV3-03** | **TV3** | UI 3 nút Smart Reply Pills & Modal Biên bản cuộc họp (Export MD/PDF) | 8h | Click pill gửi nhanh trong khung chat; xuất biên bản họp sắc nét. |
-| [ ] | **W6-TV3-04** | **TV3** | Unit Tests `AiRateLimiterServiceTest` & `SmartReplyServiceTest` | 4h | `./mvnw test` & `npm run build` PASS 100%. |
+| [x] | **W6-TV3-01** | **TV3** | Cơ chế Rate Limiting AI (`429 Too Many Requests`) & Bảo mật Key | 5h | Giới hạn 15 request/phút, 100/ngày theo user; trả `Retry-After`; Key chỉ ở backend. |
+| [x] | **W6-TV3-02** | **TV3** | Backend & API AI Smart Replies (`/smart-replies`) | 6h | Sinh đúng 3 gợi ý theo ngữ cảnh và fallback an toàn. |
+| [x] | **W6-TV3-03** | **TV3** | UI 3 nút Smart Reply Pills & Modal Biên bản cuộc họp (Export MD) | 8h | Chọn pill điền vào ô chat; biên bản có thể tải file Markdown. |
+| [x] | **W6-TV3-04** | **TV3** | Unit Tests `AiRateLimiterServiceTest` & `SmartReplyServiceTest` | 4h | `./mvnw test` (83 tests) & `npm run build` PASS. |
 
 ---
 
@@ -167,5 +167,5 @@
 - [ ] **Tiêu chí 1 (TV1):** Rê chuột vào tin nhắn thả Emoji (`👍 ❤️ 😂...`) -> đối phương thấy phản ứng xuất hiện tức thì không cần F5; bấm lại lần 2 sẽ gỡ cảm xúc.
 - [ ] **Tiêu chí 2 (TV1):** Bấm Trả lời (Reply) một tin nhắn cũ -> gửi tin nhắn có kèm khối trích dẫn; bấm vào khối trích dẫn tự cuộn tới và làm sáng tin nhắn gốc; tải thêm tin cũ hoạt động trơn tru.
 - [ ] **Tiêu chí 3 (TV2):** Cuộc gọi WebRTC sử dụng cấu hình STUN/TURN từ `/api/call/ice-servers`; khi ngắt mạng vài giây rồi bật lại, cuộc gọi tự động phục hồi (ICE Restart) không bị văng phòng.
-- [ ] **Tiêu chí 4 (TV3):** Phía trên ô nhập tin nhắn hiển thị 3 nút gợi ý trả lời nhanh từ AI Smart Replies; gọi quá giới hạn request AI sẽ trả về thông báo giới hạn `429` thân thiện.
-- [ ] **Tiêu chí 5 (Toàn đội):** Toàn bộ `./mvnw test` và `npm run build` đều PASS 100%.
+- [x] **Tiêu chí 4 (TV3):** Phía trên ô nhập tin nhắn có nút yêu cầu 3 gợi ý trả lời; vượt giới hạn AI nhận `429` và `Retry-After` thân thiện.
+- [x] **Tiêu chí 5 (Toàn đội):** Toàn bộ `./mvnw test` (83 tests) và `npm run build` đều PASS.
