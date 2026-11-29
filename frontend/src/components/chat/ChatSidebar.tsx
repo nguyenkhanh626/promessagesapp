@@ -7,10 +7,12 @@ import { STATUS_CONFIG } from './UserDirectoryModal'
 interface ChatSidebarProps {
   conversations: Conversation[]
   activeConversationId: string | null
+  isLoadingConversations?: boolean
   onSelectConversation: (conversation: Conversation) => void
   onStartDirectChat: (targetUser: User) => void
   onOpenCreateGroup: () => void
   onOpenDirectory: () => void
+  onCloseMobileSidebar?: () => void
   currentUserStatus: UserPresenceStatus
   onChangeMyStatus: (status: UserPresenceStatus) => void
   searchResults: User[]
@@ -21,10 +23,12 @@ interface ChatSidebarProps {
 export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   conversations,
   activeConversationId,
+  isLoadingConversations = false,
   onSelectConversation,
   onStartDirectChat,
   onOpenCreateGroup,
   onOpenDirectory,
+  onCloseMobileSidebar,
   currentUserStatus,
   onChangeMyStatus,
   searchResults,
@@ -62,7 +66,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   const myStatusCfg = STATUS_CONFIG[currentUserStatus] || STATUS_CONFIG.ONLINE
 
   return (
-    <aside className="w-80 h-full flex flex-col bg-[#201f1f] border-r border-[#383838] select-none shrink-0">
+    <aside className="w-72 xl:w-80 h-full flex flex-col bg-[#201f1f] border-r border-[#383838] select-none shrink-0">
       {/* Header Sidebar */}
       <div className="p-4 pb-3 border-b border-[#383838] space-y-2.5">
         <div className="flex items-center justify-between">
@@ -96,6 +100,17 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             >
               <Edit size={17} />
             </button>
+            {onCloseMobileSidebar && (
+              <button
+                type="button"
+                onClick={onCloseMobileSidebar}
+                className="lg:hidden h-8 w-8 rounded-lg flex items-center justify-center text-gray-300 hover:text-white hover:bg-[#383838] transition-colors"
+                title="Đóng danh sách hội thoại"
+                aria-label="Đóng danh sách hội thoại"
+              >
+                <X size={17} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -242,7 +257,19 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
 
       {/* Danh sách cuộc trò chuyện */}
       <div className="flex-1 overflow-y-auto divide-y divide-[#2a2a2a]">
-        {filteredConversations.length === 0 ? (
+        {isLoadingConversations ? (
+          <div className="p-3.5 space-y-3" aria-label="Đang tải danh sách trò chuyện">
+            {[1, 2, 3, 4, 5].map((idx) => (
+              <div key={idx} className="flex items-center gap-3 p-2 animate-pulse">
+                <div className="h-10 w-10 rounded-full bg-[#323232] shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3.5 w-2/3 rounded bg-[#323232]" />
+                  <div className="h-2.5 w-4/5 rounded bg-[#2a2a2a]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filteredConversations.length === 0 ? (
           <div className="p-6 text-center text-gray-500 text-xs">
             <UserIcon size={32} className="mx-auto mb-2 opacity-40" />
             <p>Chưa có cuộc trò chuyện nào.</p>
