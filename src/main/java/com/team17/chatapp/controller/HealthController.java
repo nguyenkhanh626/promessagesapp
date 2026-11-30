@@ -1,6 +1,7 @@
 package com.team17.chatapp.controller;
 
 import com.team17.chatapp.common.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -10,6 +11,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
+@Tag(name = "Auth", description = "Đăng ký, đăng nhập, đăng xuất và thông tin tài khoản hiện tại.")
 public class HealthController {
 
     @GetMapping("/health")

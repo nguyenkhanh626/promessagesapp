@@ -26,6 +26,8 @@ import com.team17.chatapp.chat.service.PresenceService;
 import com.team17.chatapp.common.ApiResponse;
 import com.team17.chatapp.exception.AppException;
 import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -47,6 +49,8 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
+@Tag(name = "Chat & Users", description = "Quản lý hội thoại, thành viên, tin nhắn, reaction, trạng thái và danh bạ.")
+@SecurityRequirement(name = "bearerAuth")
 public class ConversationController {
 
     private final ChatService chatService;
