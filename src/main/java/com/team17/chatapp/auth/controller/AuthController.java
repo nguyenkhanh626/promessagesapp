@@ -7,6 +7,9 @@ import com.team17.chatapp.auth.dto.UserDto;
 import com.team17.chatapp.auth.service.AuthService;
 import com.team17.chatapp.common.ApiResponse;
 import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
+@Tag(name = "Auth", description = "Đăng ký, đăng nhập, đăng xuất và thông tin tài khoản hiện tại.")
 public class AuthController {
 
     private final AuthService authService;
@@ -38,6 +42,8 @@ public class AuthController {
     }
 
     @GetMapping("/me")
+    @Operation(summary = "Lấy thông tin tài khoản đang đăng nhập")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<ApiResponse<UserDto>> getCurrentUser(Authentication authentication) {
         if (authentication == null || authentication.getName() == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -48,6 +54,8 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
+    @Operation(summary = "Đăng xuất tài khoản hiện tại")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<ApiResponse<Void>> logout(Authentication authentication) {
         if (authentication != null && authentication.getName() != null) {
             authService.logout(authentication.getName());
