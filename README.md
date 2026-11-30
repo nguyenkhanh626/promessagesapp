@@ -206,3 +206,68 @@ promessagesapp/
 
 3. **Trình duyệt yêu cầu quyền Microphone:**
    - Khi thực hiện cuộc gọi WebRTC lần đầu, trình duyệt sẽ hiển thị popup yêu cầu cấp quyền Microphone. Hãy nhấn **"Allow" (Cho phép)** để truyền âm thanh đàm thoại.
+
+---
+
+## 🐳 Triển khai Docker Trọn gói & Bảo mật HTTPS/WSS (Mạng LAN / Production)
+
+Hệ thống hỗ trợ đóng gói và khởi chạy toàn bộ 5 dịch vụ cốt lõi (`postgres`, `redis`, `coturn`, `backend`, `frontend` Nginx SSL) chỉ bằng **1 lệnh Docker Compose**.
+
+### Bước 1: Tạo tệp cấu hình môi trường `.env`
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Nếu triển khai kiểm thử nhiều thiết bị trên mạng LAN, mở `.env` và điền IPv4 LAN của máy chủ (ví dụ `192.168.1.50`):
+
+```env
+LAN_IP=192.168.1.50
+STUN_LOCAL_URL=stun:192.168.1.50:3478
+TURN_URL=turn:192.168.1.50:3478
+GEMINI_API_KEY=your-google-ai-studio-api-key
+```
+
+### Bước 2: Tạo chứng chỉ SSL/TLS (HTTPS & WSS)
+
+> **Lưu ý:** Trình duyệt chỉ cho phép truy cập Camera/Microphone (`navigator.mediaDevices.getUserMedia`) qua địa chỉ IP mạng LAN khi kết nối được bảo mật bằng **HTTPS** (và WebSocket **WSS**).
+
+- **Trên Windows (PowerShell):**
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\scripts\generate-ssl.ps1
+  ```
+- **Trên Linux / macOS:**
+  ```bash
+  chmod +x scripts/generate-ssl.sh
+  ./scripts/generate-ssl.sh
+  ```
+
+Script sẽ ưu tiên dùng `mkcert` (nếu đã cài) hoặc tự động fallback sang `openssl` để sinh `docker/nginx/certs/server.crt` và `server.key` kèm Subject Alternative Name (SAN) cho `localhost`, `127.0.0.1` và IP LAN.
+
+### Bước 3: Khởi chạy toàn bộ hệ thống bằng Docker Compose
+
+```bash
+docker compose up -d --build
+```
+
+Kiểm tra trạng thái toàn bộ container:
+
+```bash
+docker compose ps
+```
+
+*(Tùy chọn)* Bật thêm **PgAdmin 4** tại cổng `5050` khi cần kiểm tra cơ sở dữ liệu:
+
+```bash
+docker compose --profile tools up -d
+```
+
+### Bước 4: Mở cổng Firewall & Kiểm thử Video Call nhóm trên mạng LAN
+
+1. Mở các cổng trên máy chủ Windows/Linux để các thiết bị khác trong mạng Wi-Fi truy cập được:
+   - `80/tcp`, `443/tcp` (Nginx HTTPS & WSS Reverse Proxy)
+   - `3478/tcp`, `3478/udp`, `49152-49200/udp` (Coturn STUN/TURN Server)
+2. Từ 3–4 thiết bị (laptop, điện thoại) cùng mạng Wi-Fi, truy cập `https://<LAN-IP>`:
+   - Chấp nhận chứng chỉ tự ký (nếu dùng OpenSSL) và cấp quyền Camera / Microphone.
+   - Kiểm tra kết nối WebSocket (`wss://<LAN-IP>/ws`) cho Chat, WebRTC Signaling và Whiteboard.
+   - Thực hiện cuộc gọi nhóm 3–4 người, chia sẻ màn hình và thử ngắt/bật Wi-Fi 3–5 giây để xác nhận cơ chế **ICE Restart** tự động khôi phục kết nối.
