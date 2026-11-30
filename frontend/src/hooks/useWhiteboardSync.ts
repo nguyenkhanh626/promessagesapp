@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { getWebSocketUrl } from '../config/runtimeConfig'
 import type { WhiteboardCursor, WhiteboardEvent, WhiteboardPoint } from '../types/whiteboard'
 
 type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error'
@@ -53,8 +54,7 @@ export function useWhiteboardSync(
     const connect = () => {
       if (!active) return
       setConnectionState('connecting')
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      socket = new WebSocket(`${protocol}//${window.location.hostname}:8080/ws`)
+      socket = new WebSocket(getWebSocketUrl())
       socketRef.current = socket
 
       socket.onopen = () => {
