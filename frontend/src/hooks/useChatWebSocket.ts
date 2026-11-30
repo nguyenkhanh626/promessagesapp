@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { getWebSocketUrl } from '../config/runtimeConfig'
 import type {
   Conversation,
   Message,
@@ -31,7 +32,7 @@ export function useChatWebSocket(
     function connect() {
       if (isUnmounted) return
       try {
-        const wsUrl = `ws://localhost:8080/ws`
+        const wsUrl = getWebSocketUrl()
         socket = new WebSocket(wsUrl)
         wsRef.current = socket
 

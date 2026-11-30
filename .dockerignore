@@ -1,0 +1,15 @@
+.git
+.gitignore
+.gitattributes
+target/
+frontend/
+uploads/
+docs/
+scripts/
+docker/
+.env
+.env.*
+.idea/
+.vscode/
+*.md
+run-backend.*

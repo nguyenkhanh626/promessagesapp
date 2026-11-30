@@ -1,4 +1,6 @@
-const API_BASE_URL = 'http://localhost:8080/api'
+import { getApiBaseUrl } from '../config/runtimeConfig'
+
+const API_BASE_URL = getApiBaseUrl()
 
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean>
@@ -12,7 +14,8 @@ class ApiClient {
   }
 
   private async request<T>(endpoint: string, options: RequestOptions = {}): Promise<{ data: T }> {
-    const url = new URL(`${this.baseURL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`)
+    const fullPath = `${this.baseURL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`
+    const url = new URL(fullPath, window.location.origin)
     if (options.params) {
       Object.entries(options.params).forEach(([key, value]) => {
         url.searchParams.append(key, String(value))
@@ -71,7 +74,8 @@ class ApiClient {
     onEvent: (event: string, data: string) => void,
     signal?: AbortSignal
   ): Promise<void> {
-    const url = new URL(`${this.baseURL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`)
+    const fullPath = `${this.baseURL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`
+    const url = new URL(fullPath, window.location.origin)
     const headers = new Headers({
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',

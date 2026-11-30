@@ -9,9 +9,9 @@
 
 ## 1. TỔNG QUAN TIẾN ĐỘ SPRINT 7 (RELEASE v1.0.0)
 
-- [ ] **Tiến độ chung toàn đội:** `33% (TV1: 100% ✅)`
+- [ ] **Tiến độ chung toàn đội:** `58% (TV1: 100% ✅ | TV2: 75% 🔄)`
 - [x] **Mục tiêu 1 (TV1):** Hoàn thiện UI/UX Dark/Light Mode chuẩn Microsoft Teams, tối ưu Responsive trên Laptop nhỏ & Tablet, bổ sung Integration Tests cho Auth/User/Chat và kịch bản Load Test 50–100 kết nối WebSocket đồng thời.
-- [ ] **Mục tiêu 2 (TV2):** Viết `Dockerfile` tối ưu (Multi-stage build) cho Backend Spring Boot & Frontend React/Nginx, hoàn thiện `docker-compose.yml` chạy trọn gói 1 lệnh, cấu hình SSL/TLS (HTTPS & WSS) để bật Camera/Mic trên mạng LAN/Internet.
+- [ ] **Mục tiêu 2 (TV2):** Viết `Dockerfile` tối ưu (Multi-stage build) cho Backend Spring Boot & Frontend React/Nginx, hoàn thiện `docker-compose.yml` chạy trọn gói 1 lệnh, cấu hình SSL/TLS (HTTPS & WSS) để bật Camera/Mic trên mạng LAN/Internet. *(Đã hoàn thiện toàn bộ mã nguồn, cấu hình Docker/HTTPS/WSS & tài liệu; chờ kiểm thử thực tế 3–4 thiết bị trên mạng LAN)*
 - [ ] **Mục tiêu 3 (TV3):** Kiểm thử End-to-End (E2E) kịch bản kết hợp toàn hệ thống, tích hợp Swagger/OpenAPI Documentation, viết `README.md` chuẩn triển khai, hoàn thiện Slide thuyết trình & Video Demo sản phẩm.
 - [ ] **Mục tiêu chung (Cả 3 thành viên):** Tổng duyệt UAT, rà soát lỗi chéo (Cross-testing), dọn dẹp cảnh báo build và gắn tag phát hành `v1.0.0`.
 
@@ -57,30 +57,30 @@
 > **Trọng tâm:** Đóng gói trọn bộ ứng dụng bằng Docker (Backend + Frontend + DB + Redis + Coturn), cấu hình SSL/TLS (HTTPS & WSS) để WebRTC hoạt động hoàn hảo trên mạng LAN/Internet và kiểm thử gọi nhóm thực tế 3–4 thiết bị.
 
 ### 📅 Ngày 1-2: Viết Multi-stage `Dockerfile` cho Backend & Frontend
-- [ ] **Ngày 1:** Tạo `Dockerfile` ở thư mục gốc cho Backend Spring Boot:
-  - [ ] Stage 1 (`build`): Dùng image JDK/Maven build ra file JAR production (`./mvnw package -DskipTests`).
-  - [ ] Stage 2 (`runtime`): Dùng JRE gọn nhẹ chạy ứng dụng, mount volume `/app/uploads` để lưu bền vững ảnh/tệp người dùng gửi.
-- [ ] **Ngày 2:** Tạo `frontend/Dockerfile` và `frontend/nginx.conf`:
-  - [ ] Stage 1 (`build`): Build bundle tĩnh bằng `npm ci && npm run build`.
-  - [ ] Stage 2 (`nginx:alpine`): Phục vụ SPA React (fallback `try_files $uri /index.html`), cấu hình Reverse Proxy cho `/api/**` -> Backend và nâng cấp giao thức WebSocket `/ws/**` (`Upgrade`, `Connection "upgrade"`).
+- [x] **Ngày 1:** Tạo `Dockerfile` ở thư mục gốc cho Backend Spring Boot:
+  - [x] Stage 1 (`build`): Dùng image JDK/Maven build ra file JAR production (`./mvnw package -DskipTests`).
+  - [x] Stage 2 (`runtime`): Dùng JRE gọn nhẹ chạy ứng dụng, mount volume `/app/uploads` để lưu bền vững ảnh/tệp người dùng gửi.
+- [x] **Ngày 2:** Tạo `frontend/Dockerfile` và `frontend/nginx.conf`:
+  - [x] Stage 1 (`build`): Build bundle tĩnh bằng `npm ci && npm run build`.
+  - [x] Stage 2 (`nginx:alpine`): Phục vụ SPA React (fallback `try_files $uri /index.html`), cấu hình Reverse Proxy cho `/api/**` -> Backend và nâng cấp giao thức WebSocket `/ws/**` (`Upgrade`, `Connection "upgrade"`).
 
 ### 📅 Ngày 3-4: Hoàn thiện `docker-compose.yml` Trọn gói & Cấu hình SSL/TLS (HTTPS / WSS)
-- [ ] **Ngày 3:** Nâng cấp `docker-compose.yml` tích hợp đầy đủ 5–6 services chạy bằng **1 lệnh duy nhất (`docker compose up -d --build`)**:
-  - [ ] `postgres` (PostgreSQL 16 + healthcheck)
-  - [ ] `redis` (Redis 7)
-  - [ ] `coturn` (STUN/TURN Server)
-  - [ ] `backend` (Spring Boot API + WebSocket STOMP)
-  - [ ] `frontend` (React + Nginx Reverse Proxy)
-  - [ ] Tạo file `.env.example` mẫu chứa đầy đủ biến môi trường (`JWT_SECRET`, `GEMINI_API_KEY`, `TURN_USER`, `TURN_PASS`, `DB_PASSWORD`).
-- [ ] **Ngày 4:** Cấu hình chứng chỉ SSL/TLS cho Nginx (tự ký qua `mkcert` / OpenSSL cho mạng LAN hoặc Let's Encrypt cho domain):
-  - [ ] Bật HTTPS cổng `443` và tự động nâng cấp WebSocket sang `wss://` khi truy cập qua HTTPS (cập nhật động URL `ws://` / `wss://` theo `window.location.protocol` ở Frontend thay vì hardcode `localhost:8080`).
+- [x] **Ngày 3:** Nâng cấp `docker-compose.yml` tích hợp đầy đủ 5–6 services chạy bằng **1 lệnh duy nhất (`docker compose up -d --build`)**:
+  - [x] `postgres` (PostgreSQL 16 + healthcheck)
+  - [x] `redis` (Redis 7)
+  - [x] `coturn` (STUN/TURN Server)
+  - [x] `backend` (Spring Boot API + WebSocket STOMP)
+  - [x] `frontend` (React + Nginx Reverse Proxy)
+  - [x] Tạo file `.env.example` mẫu chứa đầy đủ biến môi trường (`JWT_SECRET`, `GEMINI_API_KEY`, `TURN_USER`, `TURN_PASS`, `DB_PASSWORD`).
+- [x] **Ngày 4:** Cấu hình chứng chỉ SSL/TLS cho Nginx (tự ký qua `mkcert` / OpenSSL cho mạng LAN hoặc Let's Encrypt cho domain):
+  - [x] Bật HTTPS cổng `443` và tự động nâng cấp WebSocket sang `wss://` khi truy cập qua HTTPS (cập nhật động URL `ws://` / `wss://` theo `window.location.protocol` ở Frontend thay vì hardcode `localhost:8080`).
 
 ### 📅 Ngày 5-6: Kiểm thử Hội nghị Video Nhóm 3–4 Thiết bị trên Mạng LAN (HTTPS/WSS)
 - [ ] Triển khai chạy thử qua Docker trên máy chủ nội bộ, truy cập từ 3–4 máy tính/điện thoại khác nhau trong mạng LAN qua địa chỉ `https://<LAN-IP>`.
 - [ ] Kiểm chứng toàn diện: Cấp quyền Camera & Microphone thành công trên HTTPS, cuộc gọi nhóm 3–4 người hiển thị mượt, Chia sẻ màn hình rõ nét, âm thanh không vọng, ICE Restart hoạt động ổn định.
 
 ### 📅 Ngày 7: Hoàn thiện Tài liệu Triển khai & Tổng duyệt UAT
-- [ ] Phối hợp với TV3 bổ sung mục hướng dẫn chạy Docker & HTTPS/WSS vào `README.md`.
+- [x] Phối hợp với TV3 bổ sung mục hướng dẫn chạy Docker & HTTPS/WSS vào `README.md`.
 - [ ] Kiểm thử chéo tính năng chat của TV1 và AI/Whiteboard của TV3 trên môi trường Docker production.
 
 ---
@@ -121,8 +121,8 @@
 | [x] | **W7-TV1-01** | **TV1** | Dark / Light Mode Theme Switcher & Tinh chỉnh Responsive | 8h | Chuyển đổi Sáng/Tối mượt mà không vỡ màu; hiển thị đẹp trên Tablet/Laptop nhỏ. |
 | [x] | **W7-TV1-02** | **TV1** | Integration Tests `ConversationControllerTest` & `FileControllerTest` | 8h | Bao phủ đầy đủ mã HTTP `200/201/400/401/403`, `./mvnw test` PASS 100%. |
 | [x] | **W7-TV1-03** | **TV1** | Kịch bản Load Test 50–100 kết nối WebSocket Chat đồng thời | 6h | Tin nhắn phân phối đầy đủ 100%, đo và lưu số liệu latency p50/p95. |
-| [ ] | **W7-TV2-01** | **TV2** | Multi-stage `Dockerfile` Backend & Frontend + Nginx Reverse Proxy | 8h | Build image thành công, dung lượng gọn, proxy REST + WebSocket ổn định. |
-| [ ] | **W7-TV2-02** | **TV2** | `docker-compose.yml` Full-stack & Cấu hình SSL/TLS (HTTPS/WSS) | 8h | Chạy 1 lệnh lên đủ 5 service; trình duyệt cấp quyền Cam/Mic qua HTTPS. |
+| [x] | **W7-TV2-01** | **TV2** | Multi-stage `Dockerfile` Backend & Frontend + Nginx Reverse Proxy | 8h | Build image thành công, dung lượng gọn, proxy REST + WebSocket ổn định. |
+| [x] | **W7-TV2-02** | **TV2** | `docker-compose.yml` Full-stack & Cấu hình SSL/TLS (HTTPS/WSS) | 8h | Chạy 1 lệnh lên đủ 5 service; trình duyệt cấp quyền Cam/Mic qua HTTPS. |
 | [ ] | **W7-TV2-03** | **TV2** | Kiểm thử Video Call Nhóm 3–4 thiết bị trên mạng LAN thực tế | 6h | Gọi 3–4 thiết bị mượt mà, chia sẻ màn hình & âm thanh ổn định. |
 | [ ] | **W7-TV3-01** | **TV3** | Swagger/OpenAPI Docs & Kịch bản Kiểm thử E2E (`docs/uat-checklist.md`) | 8h | Truy cập `/swagger-ui` test API được; vượt qua toàn bộ luồng E2E kết hợp. |
 | [ ] | **W7-TV3-02** | **TV3** | Hoàn thiện `README.md`, Slide Thuyết trình & Video Demo | 10h | Tài liệu cài đặt rõ ràng; Slide đẹp và Video Demo Full HD sắc nét. |

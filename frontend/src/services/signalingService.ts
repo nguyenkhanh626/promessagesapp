@@ -1,3 +1,4 @@
+import { getWebSocketUrl } from '../config/runtimeConfig'
 import type { SignalMessage } from '../types/calling'
 
 type SignalListener = (message: SignalMessage) => void
@@ -20,7 +21,7 @@ class SignalingService {
     this.cleanupSocket()
 
     try {
-      const wsUrl = `ws://localhost:8080/ws`
+      const wsUrl = getWebSocketUrl()
       this.socket = new WebSocket(wsUrl)
 
       this.socket.onopen = () => {
