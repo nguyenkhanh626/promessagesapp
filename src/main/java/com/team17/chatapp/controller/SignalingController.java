@@ -16,6 +16,7 @@ import com.team17.chatapp.config.IceServerConfigProperties;
 import com.team17.chatapp.websocket.dto.SignalMessage;
 import com.team17.chatapp.websocket.dto.SignalType;
 import com.team17.chatapp.websocket.service.UserSessionRegistry;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +50,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Controller
 @RequiredArgsConstructor
+@Tag(name = "Calling", description = "Trạng thái và thông tin cuộc gọi qua REST; signaling WebRTC realtime chạy qua STOMP/WebSocket.")
 public class SignalingController {
 
     private final SimpMessagingTemplate messagingTemplate;

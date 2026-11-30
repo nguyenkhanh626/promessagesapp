@@ -4,6 +4,9 @@ import com.team17.chatapp.chat.dto.FileUploadResponse;
 import com.team17.chatapp.chat.service.FileStorageService;
 import com.team17.chatapp.common.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -22,11 +25,14 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 @RestController
 @RequestMapping("/api/files")
 @RequiredArgsConstructor
+@Tag(name = "Files", description = "Tải tệp lên và xem hoặc tải tệp đính kèm.")
 public class FileController {
 
     private final FileStorageService fileStorageService;
 
     @PostMapping("/upload")
+    @Operation(summary = "Tải tệp đính kèm lên")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<ApiResponse<FileUploadResponse>> uploadFile(
             @RequestParam("file") MultipartFile file,
             HttpServletRequest request

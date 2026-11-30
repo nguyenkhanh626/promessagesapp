@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Slide báo cáo dự án ProMessages">
+  <title>ProMessages - Báo cáo dự án</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: #10131d;
+      color: #f5f6fb;
+      --accent: #888bff;
+      --muted: #bec3d4;
+      --panel: #1b2030;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
+    .deck { width: min(100vw, 1440px); height: min(100vh, 810px); position: relative; overflow: hidden; background: radial-gradient(ellipse at 85% 12%, #302965 0, transparent 38%), #10131d; }
+    .slide { display: none; height: 100%; padding: 8% 9% 7%; flex-direction: column; justify-content: center; gap: 1.4rem; }
+    .slide.active { display: flex; }
+    .eyebrow { color: var(--accent); text-transform: uppercase; letter-spacing: .16em; font-weight: 700; font-size: clamp(.72rem, 1.2vw, 1rem); }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(3rem, 8vw, 7rem); line-height: .98; letter-spacing: -.05em; }
+    h2 { font-size: clamp(2rem, 4vw, 4rem); line-height: 1.05; letter-spacing: -.035em; }
+    p, li { color: var(--muted); font-size: clamp(1.05rem, 1.7vw, 1.65rem); line-height: 1.48; }
+    ul { margin: .2rem 0 0; padding-left: 1.2em; display: grid; gap: .55rem; }
+    strong { color: #fff; }
+    .lead { max-width: 900px; font-size: clamp(1.35rem, 2.4vw, 2.2rem); }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+    .card { padding: 1.25rem; border: 1px solid #383e55; border-radius: 1rem; background: #171b28d9; }
+    .card h3 { margin: 0 0 .6rem; color: #fff; font-size: clamp(1.15rem, 2vw, 1.7rem); }
+    .card p, .card li { font-size: clamp(.9rem, 1.25vw, 1.2rem); }
+    .flow { display: flex; align-items: center; justify-content: center; gap: .7rem; flex-wrap: wrap; }
+    .node { padding: 1rem 1.15rem; background: var(--panel); border: 1px solid #414866; border-radius: .75rem; color: white; text-align: center; font-size: clamp(.9rem, 1.4vw, 1.3rem); }
+    .arrow { color: var(--accent); font-size: 1.7rem; }
+    .metric { color: white; font-size: clamp(2rem, 4vw, 4rem); font-weight: 700; }
+    .foot { position: absolute; left: 3%; right: 3%; bottom: 1.5%; display: flex; justify-content: space-between; align-items: center; color: #9298ad; font-size: .9rem; }
+    .controls { position: absolute; right: 3%; top: 3%; display: flex; gap: .5rem; }
+    button { border: 1px solid #414866; border-radius: .55rem; color: white; background: #20263a; padding: .5rem .8rem; cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    .diagram { border-left: 3px solid var(--accent); padding-left: 1.2rem; display: grid; gap: .7rem; }
+    .diagram div { padding: .8rem 1rem; border-radius: .6rem; background: #1b2030; color: var(--muted); }
+    .diagram b { color: #fff; }
+    @media (max-width: 700px) {
+      .deck { height: 100dvh; }
+      .slide { padding: 15% 7% 15%; gap: 1rem; }
+      .grid { grid-template-columns: 1fr; gap: .6rem; }
+      .card { padding: .8rem; }
+      .foot { font-size: .75rem; }
+    }
+    @media print {
+      @page { size: 13.333in 7.5in; margin: 0; }
+      body, .deck { width: 13.333in; height: auto; overflow: visible; background: #10131d; print-color-adjust: exact; }
+      .slide, .slide.active { display: flex; width: 13.333in; height: 7.5in; break-after: page; page-break-after: always; }
+      .controls { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="deck" aria-label="Bài thuyết trình ProMessages">
+    <div class="controls">
+      <button id="prev" type="button" aria-label="Slide trước">←</button>
+      <button id="next" type="button" aria-label="Slide tiếp theo">→</button>
+      <button type="button" onclick="window.print()">In / lưu PDF</button>
+    </div>
+    <section class="slide active">
+      <span class="eyebrow">Báo cáo dự án · Release 1.0</span>
+      <h1>ProMessages</h1>
+      <p class="lead">Một không gian cộng tác kết hợp nhắn tin realtime, họp video, bảng vẽ dùng chung và trợ lý AI.</p>
+      <p>Đồ án IT4409 · Team 17</p>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">01 · Bài toán</span>
+      <h2>Cộng tác không bị chia cắt</h2>
+      <div class="grid">
+        <article class="card"><h3>Trao đổi</h3><p>Chat và chia sẻ tệp trong cùng ngữ cảnh hội thoại.</p></article>
+        <article class="card"><h3>Họp trực tuyến</h3><p>Video, âm thanh và chia sẻ màn hình cho nhóm.</p></article>
+        <article class="card"><h3>Cùng tạo nội dung</h3><p>Bảng vẽ và AI hỗ trợ tổng hợp nội dung cuộc họp.</p></article>
+      </div>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">02 · Kiến trúc</span>
+      <h2>Từ trình duyệt đến dịch vụ realtime</h2>
+      <div class="flow">
+        <div class="node">React + TypeScript</div><span class="arrow">→</span>
+        <div class="node">Nginx<br>HTTPS / WSS</div><span class="arrow">→</span>
+        <div class="node">Spring Boot<br>REST + STOMP</div><span class="arrow">→</span>
+        <div class="node">PostgreSQL<br>Uploads</div>
+      </div>
+      <p>WebRTC truyền media giữa các peer; STUN/TURN hỗ trợ thiết lập kết nối mạng.</p>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">03 · Sản phẩm</span>
+      <h2>Ba trụ cột</h2>
+      <div class="grid">
+        <article class="card"><h3>Chat</h3><p>Auth, presence, hội thoại nhóm, tin nhắn realtime, tệp và tìm kiếm.</p></article>
+        <article class="card"><h3>Calling</h3><p>WebRTC, cuộc gọi nhóm, điều khiển mic/camera và chia sẻ màn hình.</p></article>
+        <article class="card"><h3>Whiteboard + AI</h3><p>Đồng bộ bảng vẽ, xuất PNG/PDF, smart replies và tóm tắt.</p></article>
+      </div>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">04 · Chat</span>
+      <h2>Hội thoại có ngữ cảnh</h2>
+      <ul>
+        <li>Đăng ký/đăng nhập JWT và trạng thái hiện diện.</li>
+        <li>Chat 1-1 hoặc nhóm qua REST và STOMP/WebSocket.</li>
+        <li>Reply, emoji reaction, ghim/đánh dấu quan trọng, tìm kiếm.</li>
+        <li>Đính kèm ảnh và PDF với xem trước trong hội thoại.</li>
+      </ul>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">05 · Realtime</span>
+      <h2>STOMP phân phối sự kiện</h2>
+      <div class="diagram">
+        <div><b>Client:</b> kết nối WebSocket và xác thực phiên</div>
+        <div><b>Chat:</b> publish/subscribe theo topic hội thoại</div>
+        <div><b>Calling:</b> trao đổi signaling để thương lượng WebRTC</div>
+        <div><b>Whiteboard:</b> đồng bộ thao tác và con trỏ giữa người tham gia</div>
+      </div>
+      <p>REST cung cấp dữ liệu/lệnh; WebSocket đẩy cập nhật trực tiếp tới các thành viên liên quan.</p>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">06 · WebRTC</span>
+      <h2>Cuộc gọi nhóm và chia sẻ màn hình</h2>
+      <div class="flow">
+        <div class="node">STOMP<br>Signaling</div><span class="arrow">→</span>
+        <div class="node">ICE<br>STUN / TURN</div><span class="arrow">→</span>
+        <div class="node">PeerConnection<br>Audio / Video</div>
+      </div>
+      <ul>
+        <li>Quyền camera/micro cần secure context như HTTPS hoặc localhost.</li>
+        <li>Coturn cung cấp relay khi các peer không kết nối trực tiếp được.</li>
+      </ul>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">07 · Bảng vẽ</span>
+      <h2>Cùng nhìn, cùng thao tác</h2>
+      <ul>
+        <li>Chia sẻ phiên bảng vẽ gắn với hội thoại.</li>
+        <li>Đồng bộ nét vẽ và con trỏ realtime.</li>
+        <li>Lưu snapshot để khôi phục nội dung.</li>
+        <li>Xuất kết quả thành PNG hoặc PDF.</li>
+      </ul>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">08 · AI Copilot</span>
+      <h2>Hỗ trợ ngay trong hội thoại</h2>
+      <div class="grid">
+        <article class="card"><h3>Smart replies</h3><p>Gợi ý câu trả lời để người dùng chọn.</p></article>
+        <article class="card"><h3>Hỏi AI</h3><p>Triệu hồi trợ lý từ khung chat.</p></article>
+        <article class="card"><h3>Tóm tắt</h3><p>Tạo chủ đề, quyết định và action items.</p></article>
+      </div>
+      <p>Cần cấu hình Gemini API key; kết quả phụ thuộc dịch vụ bên ngoài.</p>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">09 · Bảo mật</span>
+      <h2>Ranh giới và cấu hình</h2>
+      <ul>
+        <li>JWT cho các API yêu cầu đăng nhập; mật khẩu được mã hóa bằng BCrypt.</li>
+        <li>HTTPS/WSS qua Nginx; cấu hình ICE/TURN theo môi trường.</li>
+        <li>Khóa AI và thông tin triển khai đưa vào biến môi trường, không commit vào Git.</li>
+        <li>Chứng chỉ tự ký chỉ phù hợp phát triển/LAN tin cậy; production cần chứng chỉ tin cậy.</li>
+      </ul>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">10 · Triển khai</span>
+      <h2>Docker Compose một lệnh</h2>
+      <div class="flow">
+        <div class="node">PostgreSQL</div><div class="node">Redis</div><div class="node">Coturn</div>
+        <div class="node">Spring Boot</div><div class="node">Nginx + React</div>
+      </div>
+      <p><code>docker compose up -d --build</code> · named volumes cho dữ liệu DB và tệp tải lên.</p>
+      <p>Redis được provision trong Compose nhưng hiện chưa được ứng dụng sử dụng.</p>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">11 · Kiểm thử</span>
+      <h2>Chất lượng và số liệu đã ghi nhận</h2>
+      <div class="grid">
+        <article class="card"><div class="metric">60</div><p>kết nối STOMP đồng thời trong báo cáo tuần 7</p></article>
+        <article class="card"><div class="metric">100%</div><p>1.800/1.800 frame nhận đủ trong báo cáo tuần 7</p></article>
+        <article class="card"><div class="metric">134.62 ms</div><p>p95 latency theo báo cáo tuần 7</p></article>
+      </div>
+      <p>Số liệu là kết quả được ghi trong checklist tuần 7; cần chạy lại trên môi trường bàn giao để xác nhận.</p>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">12 · API</span>
+      <h2>REST dễ khám phá</h2>
+      <ul>
+        <li>Swagger UI: <code>/swagger-ui/index.html</code></li>
+        <li>OpenAPI JSON: <code>/v3/api-docs</code></li>
+        <li>Nhóm: Auth, Chat &amp; Users, Files, Calling, Whiteboard, AI Copilot.</li>
+        <li>OpenAPI mô tả REST; STOMP destinations được kiểm thử riêng qua WebSocket.</li>
+      </ul>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">13 · Quy trình nghiệm thu</span>
+      <h2>UAT liên thông</h2>
+      <div class="diagram">
+        <div><b>1.</b> Ba tài khoản: đăng ký, đăng nhập, hiện diện</div>
+        <div><b>2.</b> Nhóm chat: tin nhắn, reaction, file, quyền thành viên</div>
+        <div><b>3.</b> Cuộc gọi nhóm: camera, mic, chia sẻ màn hình</div>
+        <div><b>4.</b> Whiteboard và AI: cộng tác, xuất tệp, tóm tắt</div>
+      </div>
+      <p>Checklist, trường ghi kết quả và defect log nằm trong <code>docs/uat-checklist.md</code>.</p>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">14 · Phân công</span>
+      <h2>Ba thành viên, ba hướng chuyên môn</h2>
+      <div class="grid">
+        <article class="card"><h3>TV1</h3><p>Auth, user, chat core; theme, responsive và test tải chat.</p></article>
+        <article class="card"><h3>TV2</h3><p>Calling/WebRTC và Docker, HTTPS/WSS deployment.</p></article>
+        <article class="card"><h3>TV3</h3><p>Whiteboard/AI, OpenAPI, UAT và tài liệu báo cáo.</p></article>
+      </div>
+    </section>
+    <section class="slide">
+      <span class="eyebrow">15 · Bàn giao</span>
+      <h2>Sẵn sàng cho kiểm thử cuối</h2>
+      <ul>
+        <li>README hướng dẫn local, Docker và HTTPS/WSS.</li>
+        <li>Swagger/OpenAPI cho REST API.</li>
+        <li>UAT checklist và demo script để ghi nhận kết quả thật.</li>
+        <li>Các bước cần thực hiện tiếp: UAT trên nhiều thiết bị và quay video Full HD sau khi xác nhận môi trường.</li>
+      </ul>
+    </section>
+    <footer class="foot"><span>ProMessages · IT4409 · Team 17</span><span id="counter">1 / 16</span></footer>
+  </main>
+  <script>
+    const slides = [...document.querySelectorAll('.slide')]
+    const counter = document.querySelector('#counter')
+    let index = 0
+    function show(next) {
+      index = (next + slides.length) % slides.length
+      slides.forEach((slide, i) => slide.classList.toggle('active', i === index))
+      counter.textContent = `${index + 1} / ${slides.length}`
+    }
+    document.querySelector('#prev').addEventListener('click', () => show(index - 1))
+    document.querySelector('#next').addEventListener('click', () => show(index + 1))
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowRight' || event.key === ' ') show(index + 1)
+      if (event.key === 'ArrowLeft') show(index - 1)
+      if (event.key === 'Home') show(0)
+      if (event.key === 'End') show(slides.length - 1)
+    })
+  </script>
+</body>
+</html>

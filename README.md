@@ -1,273 +1,150 @@
-# ProMessages - Nền Tảng Trò Chuyện & Gọi Thoại WebRTC Trực Tuyến
+# ProMessages
 
-ProMessages là ứng dụng trò chuyện (Chat 1-1) và gọi thoại thời gian thực (WebRTC Audio Calling) được thiết kế theo phong cách giao diện hiện đại của **Microsoft Teams**.
+ProMessages is a real-time collaboration app combining chat, group video calls, a shared whiteboard, and an AI assistant. The React interface is built with a Teams-inspired layout; the backend is Spring Boot with REST and STOMP/WebSocket endpoints.
 
----
+## Features
 
-## 📌 Các tính năng chính
+- JWT registration and login, user directory, and online/away/busy presence.
+- Direct and group conversations with realtime messages, replies, reactions, important and pinned messages, search, and file previews.
+- WebRTC audio/video calls, group rooms, screen sharing, STUN/TURN configuration, and call history.
+- Shared whiteboard sessions with realtime collaboration and PNG/PDF export.
+- AI chat, smart replies, and conversation summaries/meeting minutes (requires a Gemini API key).
+- Dark/light theme, responsive layout, and Docker deployment with an Nginx HTTPS/WSS entry point.
 
-1. **Xác thực & Bảo mật (Authentication):**
-   - Đăng ký, đăng nhập bảo mật với JWT (JSON Web Token) và mã hóa mật khẩu BCrypt.
-   - Tự động duy trì phiên đăng nhập và bảo vệ các tuyến đường (`ProtectedRoute`).
+## Architecture
 
-2. **Nhắn tin thời gian thực 1-1 (Real-time Chat):**
-   - Tìm kiếm người dùng, tạo cuộc trò chuyện trực tiếp 1-1.
-   - Nhắn tin tức thời với giao thức WebSocket STOMP (`/topic/chat/{conversationId}`).
-   - Lưu trữ và tải lịch sử tin nhắn từ cơ sở dữ liệu PostgreSQL.
+```mermaid
+flowchart LR
+    Browser[React browser app]
+    Nginx[Nginx frontend and TLS reverse proxy]
+    API[Spring Boot API and STOMP broker]
+    DB[(PostgreSQL)]
+    Files[(Upload volume)]
+    Gemini[Google Gemini API]
+    Peers[WebRTC peers]
+    Coturn[Coturn STUN/TURN]
 
-3. **Gọi thoại WebRTC 1-1 (Audio Calling):**
-   - Bắt tay Signaling Server qua WebSocket STOMP (`/app/call/signal` & `/user/queue/signals`).
-   - Kết nối đàm thoại âm thanh trực tiếp P2P qua WebRTC PeerConnection (sử dụng Google STUN servers).
-   - Âm thanh chuông gọi đến và âm chờ nhấc máy tự sinh bằng Web Audio API (chuẩn âm thanh Teams).
-   - Hộp thoại nhận cuộc gọi (`IncomingCallModal`), hộp thoại đàm thoại (`ActiveCallModal`) và thanh điều khiển thu nhỏ (`FloatingCallBar` - vừa gọi vừa chat).
-   - Lịch sử cuộc gọi (`/calls`) phân loại rõ ràng: Cuộc gọi đến, Cuộc gọi đi, Cuộc gọi nhỡ, tính thời lượng đàm thoại chính xác.
-
-4. **Trợ lý AI Gemini:**
-   - Backend kết nối Google Gemini bằng API key lấy từ biến môi trường, không lưu khóa trong mã nguồn.
-   - Trang `/ai-assistant` kiểm tra trạng thái Gemini và gửi prompt thử nghiệm.
-5. **Bảng vẽ cộng tác:**
-   - Trang `/whiteboard` và schema nét vẽ vector trên Frontend/Backend làm nền tảng cho chức năng cộng tác tuần 2.
-
----
-
-## 🛠 Yêu cầu hệ thống (Prerequisites)
-
-Trước khi bắt đầu, hãy đảm bảo máy tính của bạn đã cài đặt:
-
-- **Git**
-- **Docker Desktop** (hoặc Docker Engine & Docker Compose)
-- **Java Development Kit (JDK):** JDK 17, 21 hoặc 25
-- **Node.js:** Phiên bản 18.x trở lên & **npm**
-
----
-
-## 🚀 Hướng dẫn khởi chạy ứng dụng (Quick Start)
-
-### Bước 1: Khởi động Cơ sở dữ liệu & Dịch vụ phụ trợ (Docker)
-
-Mở terminal tại thư mục gốc của dự án (`promessagesapp`) và chạy lệnh:
-
-```bash
-docker compose up -d
+    Browser -->|HTTPS / REST /api| Nginx
+    Browser -->|WSS /ws| Nginx
+    Nginx -->|REST and WebSocket proxy| API
+    API --> DB
+    API --> Files
+    API -->|AI features| Gemini
+    Browser <-->|WebRTC media| Peers
+    Browser <-->|ICE relay| Coturn
 ```
 
-> **Lưu ý:** Đảm bảo Docker Desktop đang mở và đang chạy. Lệnh trên sẽ khởi chạy 3 container:
-> - **PostgreSQL 16:** Cổng `5432` (Database: `chatapp_db`, User: `postgres`, Password: `password123`)
-> - **Redis 7:** Cổng `6379`
-> - **PgAdmin 4:** Cổng `5050` (Email: `admin@chatapp.com`, Password: `admin`)
+In the Docker Compose setup, Redis is provisioned as an infrastructure service but is not currently used by the application code.
 
-Kiểm tra trạng thái container:
-```bash
-docker compose ps
-```
+## Requirements
 
----
+- Docker Engine/Desktop with the Docker Compose plugin.
+- For local development: JDK 25, Node.js 22.12+ and npm.
+- Optional: a Gemini API key to use AI features.
 
-### Bước 2: Khởi động Backend (Spring Boot)
+## Run the full stack with Docker
 
-Gemini API key là tùy chọn để ứng dụng khởi động, nhưng cần thiết để kiểm tra kết nối và gửi prompt. Tạo key trong Google AI Studio rồi đặt biến môi trường trong terminal chạy Backend; không đưa key vào `application.yml` hoặc Git:
+1. Copy the sample environment file:
 
-- **Trên Windows PowerShell:**
-  ```powershell
-  $env:GEMINI_API_KEY = "your-google-ai-studio-api-key"
-  ```
-- **Trên Linux / macOS:**
-  ```bash
-  export GEMINI_API_KEY="your-google-ai-studio-api-key"
-  ```
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-Tại thư mục gốc dự án, sử dụng Maven Wrapper để chạy Backend:
+2. For LAN access, set `LAN_IP` in `.env` to the host's LAN IPv4 address. Set `STUN_LOCAL_URL` and `TURN_URL` to use that address as well. Add `GEMINI_API_KEY` only if you want to enable AI features. Change the sample passwords and JWT secret before exposing the service beyond a trusted development network.
 
-- **Trên Windows (PowerShell / Command Prompt):**
-  ```powershell
-  .\mvnw.cmd spring-boot:run
-  ```
+3. Generate a local TLS certificate:
 
-- **Trên Linux / macOS:**
-  ```bash
-  ./mvnw spring-boot:run
-  ```
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\generate-ssl.ps1
+   ```
 
-Server Backend sẽ khởi động tại:  
-👉 **API Server:** `http://localhost:8080`  
-👉 **WebSocket Endpoint:** `ws://localhost:8080/ws`  
-👉 **Kiểm tra trạng thái máy chủ:** `http://localhost:8080/api/call/status`
-👉 **Kiểm tra Gemini (cần JWT):** `GET http://localhost:8080/api/ai/health`
+   On Linux/macOS:
 
----
+   ```bash
+   chmod +x scripts/generate-ssl.sh
+   ./scripts/generate-ssl.sh
+   ```
 
-### Bước 3: Khởi động Frontend (React + Vite)
+4. Build and start the services:
 
-Mở một cửa sổ Terminal mới, chuyển vào thư mục `frontend`:
+   ```bash
+   docker compose up -d --build
+   docker compose ps
+   ```
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+5. Open `https://localhost` on the host. For LAN testing, open `https://<LAN-IP>` from a device on the same network and trust the local certificate on that device. The browser requires a secure context for camera and microphone access.
 
-Ứng dụng Frontend sẽ chạy tại:  
-👉 **Trang web:** `http://localhost:5173`
-
----
-
-## 👥 Tài khoản thử nghiệm có sẵn
-
-Bạn có thể đăng ký tài khoản mới trực tiếp trên giao diện, hoặc sử dụng 2 tài khoản mẫu đã được cấu hình sẵn trong cơ sở dữ liệu:
-
-| Tài khoản | Email | Mật khẩu | Tên hiển thị |
-| :--- | :--- | :--- | :--- |
-| **Người dùng A** | `user1@gmail.com` | `Password123!` | Hoàng Phúc Hưng |
-| **Người dùng B** | `user2@gmail.com` | `Password123!` | Nguyễn Thị B |
-
----
-
-## 🧪 Kịch bản kiểm thử tính năng (Testing Guide)
-
-Để trải nghiệm trọn vẹn tính năng nhắn tin và gọi thoại WebRTC 2 chiều:
-
-1. **Mở 2 phiên trình duyệt song song:**
-   - Cửa sổ thường: Truy cập `http://localhost:5173`, đăng nhập với tài khoản **User A** (`user1@gmail.com`).
-   - Cửa sổ ẩn danh (Incognito): Truy cập `http://localhost:5173`, đăng nhập với tài khoản **User B** (`user2@gmail.com`).
-
-2. **Kiểm tra Nhắn tin Real-time:**
-   - Chọn cuộc trò chuyện giữa 2 người dùng.
-   - Nhập tin nhắn và bấm **Gửi** (hoặc ấn `Enter`). Tin nhắn sẽ lập tức xuất hiện đồng thời ở cả 2 màn hình.
-
-3. **Kiểm tra Gọi thoại WebRTC Audio:**
-   - Tại màn hình chat của User A, nhấn biểu tượng **Điện thoại** (Phone icon) ở góc trên bên phải thanh tiêu đề cuộc trò chuyện.
-   - Phía User A sẽ phát âm thanh chờ máy *"Đang đổ chuông..."*.
-   - Phía User B sẽ lập tức nghe chuông reo và xuất hiện Modal xanh lá: **"Hoàng Phúc Hưng - Cuộc gọi thoại Teams đến..."**.
-   - Phía User B nhấn **"Trả lời"**:
-     - Cả 2 bên sẽ tự động kết nối qua luồng âm thanh WebRTC.
-     - Thời gian đàm thoại đếm giây theo thời gian thực.
-     - Bạn có thể nhấn biểu tượng **Mic** để bật/tắt micro, nhấn biểu tượng **Thu nhỏ** để vừa gọi thoại vừa tiếp tục nhắn tin.
-   - Nhấn nút màu đỏ **"Kết thúc"** để ngắt cuộc gọi.
-
-4. **Kiểm tra Lịch sử cuộc gọi:**
-   - Nhấp vào mục **"Cuộc gọi"** trên thanh Activity Bar bên trái (`http://localhost:5173/calls`).
-   - Toàn bộ danh sách cuộc gọi sẽ hiển thị đầy đủ:
-     - Tên và avatar đối phương.
-     - Phân loại rõ ràng: **Cuộc gọi đi** (tím), **Cuộc gọi đến** (xanh lá), **Cuộc gọi nhỡ** (đỏ).
-     - Thời lượng đàm thoại và mốc thời gian cuộc gọi.
-     - Bộ lọc theo tab và ô tìm kiếm theo tên người dùng.
-
----
-
-## 📂 Cấu trúc thư mục chính
-
-```text
-promessagesapp/
-├── docker-compose.yml          # Cấu hình container PostgreSQL, Redis, pgAdmin
-├── pom.xml                     # Cấu hình dự án Maven & Spring Boot
-├── src/                        # Mã nguồn Backend
-│   ├── main/
-│   │   ├── java/com/team17/chatapp/
-│   │   │   ├── auth/           # Phân hệ Xác thực & Quản lý User (JWT, DTO, Repo, Service)
-│   │   │   ├── calling/        # Phân hệ Cuộc gọi & Lịch sử WebRTC (CallSession, CallService, DTO)
-│   │   │   ├── chat/           # Phân hệ Nhắn tin 1-1 (Conversation, Message, ChatService)
-│   │   │   ├── config/         # Cấu hình Security, CORS, WebSocket STOMP
-│   │   │   ├── controller/     # SignalingController điều phối WebRTC STOMP & REST API
-│   │   │   └── websocket/      # Interceptor xác thực STOMP, Session Registry, Event Listener
-│   │   └── resources/
-│   │       └── application.yml # Cấu hình database, JPA, JWT, server port
-│   └── test/                   # Toàn bộ 27 Unit & Integration Tests (100% PASS)
-│
-└── frontend/                   # Mã nguồn Frontend (React + Vite + TypeScript)
-    ├── src/
-    │   ├── components/         # TopHeader, ActivityBar, ChatWindow, ErrorBoundary...
-    │   │   └── calling/        # IncomingCallModal, ActiveCallModal, FloatingCallBar
-    │   ├── context/            # AuthContext (quản lý login), CallContext (State Machine WebRTC)
-    │   ├── hooks/              # useMediaStream, useAudioCall, useChatWebSocket
-    │   ├── pages/              # LoginPage, RegisterPage, ChatPage, CallsPage, WhiteboardPage, AiAssistantPage
-    │   ├── services/           # apiClient, authService, chatService, callService, aiServiceice, signalingService, webrtcManager
-    │   └── types/              # Type definitions (auth, chat, calling)
-    ├── package.json
-    └── vite.config.ts
-```
-
----
-
-## ❓ Xử lý sự cố thường gặp (Troubleshooting)
-
-1. **Lỗi `Port 8080 was already in use`:**
-   - Tiến trình Spring Boot cũ đang chạy ngầm. Hãy dừng tiến trình bằng lệnh:
-     - Windows (PowerShell):
-       ```powershell
-       Get-Process -Id (Get-NetTCPConnection -LocalPort 8080).OwningProcess | Stop-Process -Force
-       ```
-     - Linux/macOS:
-       ```bash
-       fuser -k 8080/tcp
-       ```
-
-2. **Lỗi không kết nối được Docker daemon:**
-   - Đảm bảo rằng ứng dụng **Docker Desktop** đã được mở và biểu tượng trạng thái hiển thị màu xanh lá (*Engine running*).
-
-3. **Trình duyệt yêu cầu quyền Microphone:**
-   - Khi thực hiện cuộc gọi WebRTC lần đầu, trình duyệt sẽ hiển thị popup yêu cầu cấp quyền Microphone. Hãy nhấn **"Allow" (Cho phép)** để truyền âm thanh đàm thoại.
-
----
-
-## 🐳 Triển khai Docker Trọn gói & Bảo mật HTTPS/WSS (Mạng LAN / Production)
-
-Hệ thống hỗ trợ đóng gói và khởi chạy toàn bộ 5 dịch vụ cốt lõi (`postgres`, `redis`, `coturn`, `backend`, `frontend` Nginx SSL) chỉ bằng **1 lệnh Docker Compose**.
-
-### Bước 1: Tạo tệp cấu hình môi trường `.env`
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Nếu triển khai kiểm thử nhiều thiết bị trên mạng LAN, mở `.env` và điền IPv4 LAN của máy chủ (ví dụ `192.168.1.50`):
-
-```env
-LAN_IP=192.168.1.50
-STUN_LOCAL_URL=stun:192.168.1.50:3478
-TURN_URL=turn:192.168.1.50:3478
-GEMINI_API_KEY=your-google-ai-studio-api-key
-```
-
-### Bước 2: Tạo chứng chỉ SSL/TLS (HTTPS & WSS)
-
-> **Lưu ý:** Trình duyệt chỉ cho phép truy cập Camera/Microphone (`navigator.mediaDevices.getUserMedia`) qua địa chỉ IP mạng LAN khi kết nối được bảo mật bằng **HTTPS** (và WebSocket **WSS**).
-
-- **Trên Windows (PowerShell):**
-  ```powershell
-  powershell -ExecutionPolicy Bypass -File .\scripts\generate-ssl.ps1
-  ```
-- **Trên Linux / macOS:**
-  ```bash
-  chmod +x scripts/generate-ssl.sh
-  ./scripts/generate-ssl.sh
-  ```
-
-Script sẽ ưu tiên dùng `mkcert` (nếu đã cài) hoặc tự động fallback sang `openssl` để sinh `docker/nginx/certs/server.crt` và `server.key` kèm Subject Alternative Name (SAN) cho `localhost`, `127.0.0.1` và IP LAN.
-
-### Bước 3: Khởi chạy toàn bộ hệ thống bằng Docker Compose
-
-```bash
-docker compose up -d --build
-```
-
-Kiểm tra trạng thái toàn bộ container:
-
-```bash
-docker compose ps
-```
-
-*(Tùy chọn)* Bật thêm **PgAdmin 4** tại cổng `5050` khi cần kiểm tra cơ sở dữ liệu:
+The Compose stack contains PostgreSQL, Redis, Coturn, the Spring Boot backend, and the Nginx frontend. Uploaded files are stored in a named volume. PgAdmin is optional:
 
 ```bash
 docker compose --profile tools up -d
 ```
 
-### Bước 4: Mở cổng Firewall & Kiểm thử Video Call nhóm trên mạng LAN
+The generated development certificate is self-signed; do not use it as a public production certificate. Configure a trusted certificate and production-grade secrets for a public deployment. Ensure the host firewall allows the HTTPS/HTTP ports and the Coturn ports documented in `docker-compose.yml`.
 
-1. Mở các cổng trên máy chủ Windows/Linux để các thiết bị khác trong mạng Wi-Fi truy cập được:
-   - `80/tcp`, `443/tcp` (Nginx HTTPS & WSS Reverse Proxy)
-   - `3478/tcp`, `3478/udp`, `49152-49200/udp` (Coturn STUN/TURN Server)
-2. Từ 3–4 thiết bị (laptop, điện thoại) cùng mạng Wi-Fi, truy cập `https://<LAN-IP>`:
-   - Chấp nhận chứng chỉ tự ký (nếu dùng OpenSSL) và cấp quyền Camera / Microphone.
-   - Kiểm tra kết nối WebSocket (`wss://<LAN-IP>/ws`) cho Chat, WebRTC Signaling và Whiteboard.
-   - Thực hiện cuộc gọi nhóm 3–4 người, chia sẻ màn hình và thử ngắt/bật Wi-Fi 3–5 giây để xác nhận cơ chế **ICE Restart** tự động khôi phục kết nối.
+## Run services locally
+
+Start the backend dependencies:
+
+```bash
+docker compose up -d postgres redis coturn
+```
+
+Run the backend from the repository root:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+Set `GEMINI_API_KEY` in the same shell before starting the backend if AI features are needed. The backend defaults to `http://localhost:8080`; PostgreSQL defaults are defined in `src/main/resources/application.yml`.
+
+Run the frontend in a second terminal:
+
+```powershell
+Set-Location frontend
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173`. Create accounts through the registration page; the repository does not seed demo accounts.
+
+## API documentation
+
+When the backend is running:
+
+- Swagger UI: `http://localhost:8080/swagger-ui/index.html`
+- OpenAPI JSON: `http://localhost:8080/v3/api-docs`
+
+Use the **Authorize** control to provide a JWT returned by `POST /api/auth/login`. The OpenAPI document describes REST APIs; chat, WebRTC signaling, and whiteboard realtime events use STOMP over `/ws`.
+
+## Tests and checks
+
+From the repository root:
+
+```powershell
+.\mvnw.cmd test
+```
+
+From `frontend`:
+
+```powershell
+npm run build
+npm run lint
+```
+
+See [the UAT checklist](docs/uat-checklist.md) for the manual cross-feature acceptance scenarios and [the presentation deck](docs/presentation.html) for the project report slides.
+
+## Environment variables
+
+`.env.example` lists the Docker Compose variables, including PostgreSQL, JWT, Gemini, CORS, ports, and STUN/TURN settings. Docker Compose reads `.env` automatically. Local Spring Boot runs do not automatically load `.env`; export needed values in the shell that starts Maven. Never commit `.env`, private keys, or real API credentials.
+
+## Repository layout
+
+```text
+src/main/java/com/team17/chatapp/  Spring Boot API and WebSocket backend
+src/test/java/                     Backend unit and integration tests
+frontend/src/                      React, TypeScript, and Vite application
+docker/                            Coturn and Nginx TLS assets
+scripts/                           TLS certificate and WebSocket load-test scripts
+docs/                              Sprint notes, UAT checklist, and presentation
+```

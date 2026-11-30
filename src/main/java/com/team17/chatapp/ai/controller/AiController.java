@@ -18,6 +18,8 @@ import com.team17.chatapp.chat.entity.MessageType;
 import com.team17.chatapp.chat.service.ChatService;
 import com.team17.chatapp.common.ApiResponse;
 import com.team17.chatapp.exception.AppException;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -46,6 +48,8 @@ import java.util.stream.Collectors;
 @Slf4j
 @RestController
 @RequestMapping("/api/ai")
+@Tag(name = "AI Copilot", description = "Kiểm tra AI, hỏi đáp streaming, gợi ý trả lời và tóm tắt hội thoại.")
+@SecurityRequirement(name = "bearerAuth")
 public class AiController {
 
     private final AiClientService aiClientService;

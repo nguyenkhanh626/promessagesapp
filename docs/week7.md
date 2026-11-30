@@ -90,11 +90,12 @@
 > **Trọng tâm:** Kiểm thử End-to-End (E2E) kịch bản kết hợp toàn bộ tính năng, tích hợp Swagger/OpenAPI Documentation, soạn thảo `README.md` chuyên nghiệp và chuẩn bị Slide + Video Demo báo cáo tổng kết.
 
 ### 📅 Ngày 1-2: Tích hợp Swagger / OpenAPI Documentation & Chuẩn hóa Tài liệu API
-- [ ] **Ngày 1:** Thêm `springdoc-openapi-starter-webmvc-ui` vào `pom.xml` (hoặc tài liệu OpenAPI chuẩn `docs/api-spec.yaml`), cấu hình Bearer JWT Authorize trên Swagger UI (`/swagger-ui/index.html`).
-- [ ] **Ngày 2:** Gắn mô tả rõ ràng cho toàn bộ nhóm API: Auth (`/api/auth/**`), Chat & Group (`/api/conversations/**`), Files (`/api/files/**`), Calling (`/api/call/**`), Whiteboard (`/api/whiteboard/**`), AI Copilot (`/api/ai/**`).
+- [x] **Ngày 1:** Thêm `springdoc-openapi-starter-webmvc-ui` vào `pom.xml`, cấu hình Bearer JWT Authorize trên Swagger UI (`/swagger-ui/index.html`).
+- [x] **Ngày 2:** Gắn mô tả nhóm API Auth, Chat & Users, Files, Calling, Whiteboard và AI Copilot.
 
 ### 📅 Ngày 3-4: Kiểm thử End-to-End (E2E) Kịch bản Kết hợp Toàn Hệ thống
-- [ ] Viết tài liệu kịch bản kiểm thử UAT (`docs/uat-checklist.md`) và thực thi kiểm thử liên thông từ đầu đến cuối:
+- [x] Viết tài liệu kịch bản kiểm thử UAT (`docs/uat-checklist.md`).
+- [ ] Thực thi kiểm thử liên thông từ đầu đến cuối:
   1. Đăng ký/Đăng nhập 3 tài khoản -> kiểm tra trạng thái Online/Busy/Away.
   2. Tạo nhóm chat mới -> nhắn tin realtime, thả Emoji reaction, Reply trích dẫn, gắn cờ Quan trọng, Ghim tin nhắn, gửi ảnh & xem trước PDF trực tiếp.
   3. Bắt đầu cuộc họp Video nhóm 3 người -> Chia sẻ màn hình -> Bật Bảng vẽ Split-screen cùng vẽ hình học + con trỏ đa người dùng -> Xuất bảng vẽ ra PNG/PDF.
@@ -102,15 +103,14 @@
 - [ ] Ghi nhận mọi lỗi phát sinh (nếu có) thành danh sách bug để cả 3 thành viên fix dứt điểm trước Ngày 6.
 
 ### 📅 Ngày 5: Hoàn thiện `README.md` Chuẩn Chuyên nghiệp
-- [ ] Viết lại `README.md` ở thư mục gốc đầy đủ, mạch lạc:
-  - [ ] Giới thiệu dự án & Kiến trúc hệ thống (Sơ đồ Mermaid).
-  - [ ] Danh sách tính năng nổi bật theo 3 trụ cột (Chat, WebRTC, Whiteboard & AI).
-  - [ ] Hướng dẫn cài đặt chạy Local (Maven + Vite) và chạy Docker trọn gói (`docker compose up -d --build`).
-  - [ ] Danh sách biến môi trường (`.env.example`), tài khoản demo mẫu và ảnh chụp màn hình ứng dụng.
+- [x] Viết lại `README.md` với giới thiệu, sơ đồ Mermaid, tính năng, hướng dẫn local/Docker và cấu hình môi trường.
+- [ ] Bổ sung ảnh chụp màn hình ứng dụng (chưa có ảnh chụp được xác nhận trong repository).
+- [x] Hướng dẫn đăng ký tài khoản test; dự án không khởi tạo sẵn tài khoản demo.
 
 ### 📅 Ngày 6-7: Chuẩn bị Slide Thuyết trình & Quay Video Demo Sản phẩm
-- [ ] **Ngày 6:** Thiết kế Slide thuyết trình báo cáo đồ án (15–20 slide): Bài toán, Kiến trúc kỹ thuật, Phân chia vai trò 3 thành viên, Demo tính năng nổi bật, Kết quả kiểm thử (Unit Test + Load Test + E2E) & Hướng phát triển.
-- [ ] **Ngày 7:** Quay video demo hoàn chỉnh (3–5 phút, Full HD, có phụ đề/thuyết minh từng luồng chức năng chính) để dự phòng khi thuyết trình trực tiếp; cùng TV1 & TV2 chốt phiên bản Release `v1.0.0`.
+- [x] **Ngày 6:** Tạo slide trình chiếu 16 trang tại `docs/presentation.html` về bài toán, kiến trúc, tính năng, kiểm thử và bàn giao.
+- [x] Soạn kịch bản ghi hình tại `docs/demo-script.md`.
+- [ ] **Ngày 7:** Quay video demo 3–5 phút (Full HD, có phụ đề/thuyết minh); cần xác nhận môi trường chạy, test accounts và thiết bị thực tế trước khi ghi hình.
 
 ---
 
@@ -124,8 +124,8 @@
 | [x] | **W7-TV2-01** | **TV2** | Multi-stage `Dockerfile` Backend & Frontend + Nginx Reverse Proxy | 8h | Build image thành công, dung lượng gọn, proxy REST + WebSocket ổn định. |
 | [x] | **W7-TV2-02** | **TV2** | `docker-compose.yml` Full-stack & Cấu hình SSL/TLS (HTTPS/WSS) | 8h | Chạy 1 lệnh lên đủ 5 service; trình duyệt cấp quyền Cam/Mic qua HTTPS. |
 | [ ] | **W7-TV2-03** | **TV2** | Kiểm thử Video Call Nhóm 3–4 thiết bị trên mạng LAN thực tế | 6h | Gọi 3–4 thiết bị mượt mà, chia sẻ màn hình & âm thanh ổn định. |
-| [ ] | **W7-TV3-01** | **TV3** | Swagger/OpenAPI Docs & Kịch bản Kiểm thử E2E (`docs/uat-checklist.md`) | 8h | Truy cập `/swagger-ui` test API được; vượt qua toàn bộ luồng E2E kết hợp. |
-| [ ] | **W7-TV3-02** | **TV3** | Hoàn thiện `README.md`, Slide Thuyết trình & Video Demo | 10h | Tài liệu cài đặt rõ ràng; Slide đẹp và Video Demo Full HD sắc nét. |
+| [ ] | **W7-TV3-01** | **TV3** | Swagger/OpenAPI Docs & Kịch bản Kiểm thử E2E (`docs/uat-checklist.md`) | 8h | Truy cập `/swagger-ui` test API được; vượt qua toàn bộ luồng E2E kết hợp. (Docs đã viết; cần chạy UAT.) |
+| [ ] | **W7-TV3-02** | **TV3** | Hoàn thiện `README.md`, Slide Thuyết trình & Video Demo | 10h | README và slide đã có; video Full HD và ảnh chụp ứng dụng còn chờ ghi hình thực tế. |
 | [ ] | **W7-ALL-01** | **Cả nhóm** | Tổng duyệt UAT, Fix lỗi chéo & Gắn tag Release `v1.0.0` | 6h | Không còn bug nghiêm trọng, nhánh `main` build & test xanh 100%. |
 
 ---

@@ -10,6 +10,8 @@ import com.team17.chatapp.whiteboard.dto.WhiteboardSnapshotRequest;
 import com.team17.chatapp.whiteboard.dto.WhiteboardSnapshotResponse;
 import com.team17.chatapp.whiteboard.service.WhiteboardService;
 import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,6 +28,8 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/whiteboard")
 @RequiredArgsConstructor
+@Tag(name = "Whiteboard", description = "Tạo phiên bảng vẽ và lưu hoặc khôi phục snapshot của phiên.")
+@SecurityRequirement(name = "bearerAuth")
 public class WhiteboardController {
 
     private final WhiteboardService whiteboardService;
