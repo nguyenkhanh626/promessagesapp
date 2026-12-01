@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { BookUser, ChevronDown, Edit, Search, User as UserIcon, Users, X } from 'lucide-react'
+import { BookUser, ChevronDown, Edit, QrCode, Search, User as UserIcon, UserPlus, Users, X } from 'lucide-react'
 import type { Conversation, UserPresenceStatus } from '../../types/chat'
 import type { User } from '../../types/auth'
 import { STATUS_CONFIG } from './UserDirectoryModal'
@@ -13,6 +13,8 @@ interface ChatSidebarProps {
   onStartDirectChat: (targetUser: User) => void
   onOpenCreateGroup: () => void
   onOpenDirectory: () => void
+  onOpenAddFriend?: () => void
+  pendingFriendRequestsCount?: number
   onCloseMobileSidebar?: () => void
   currentUserStatus: UserPresenceStatus
   onChangeMyStatus: (status: UserPresenceStatus) => void
@@ -30,6 +32,8 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onStartDirectChat,
   onOpenCreateGroup,
   onOpenDirectory,
+  onOpenAddFriend,
+  pendingFriendRequestsCount = 0,
   onCloseMobileSidebar,
   currentUserStatus,
   onChangeMyStatus,
@@ -74,22 +78,37 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white tracking-wide">Trò chuyện</h2>
           <div className="flex items-center gap-1">
+            {onOpenAddFriend && (
+              <button
+                type="button"
+                onClick={onOpenAddFriend}
+                className="relative h-8 px-2 rounded-lg flex items-center gap-1 text-xs font-semibold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 transition-colors"
+                title="Kết bạn qua Mã QR / Mã giới thiệu"
+              >
+                <QrCode size={14} />
+                <span>Kết bạn</span>
+                {pendingFriendRequestsCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-[10px] font-bold text-white flex items-center justify-center shadow">
+                    {pendingFriendRequestsCount}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenDirectory}
               className="h-8 w-8 rounded-lg flex items-center justify-center text-gray-300 hover:text-white hover:bg-[#383838] transition-colors"
-              title="Danh bạ người dùng"
+              title="Danh bạ bạn bè"
             >
               <BookUser size={17} />
             </button>
             <button
               type="button"
               onClick={onOpenCreateGroup}
-              className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold text-indigo-300 bg-[#5B5FC7]/20 hover:bg-[#5B5FC7]/30 border border-[#5B5FC7]/40 transition-colors"
+              className="h-8 w-8 rounded-lg flex items-center justify-center text-indigo-300 bg-[#5B5FC7]/20 hover:bg-[#5B5FC7]/30 border border-[#5B5FC7]/40 transition-colors"
               title="Tạo nhóm chat mới"
             >
-              <Users size={15} />
-              <span>Tạo nhóm</span>
+              <Users size={16} />
             </button>
             <button
               type="button"
@@ -210,7 +229,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           <input
             type="text"
             autoFocus
-            placeholder="Tìm người dùng theo tên hoặc email..."
+            placeholder="Tìm trong danh sách bạn bè..."
             onChange={(e) => onSearchUsers(e.target.value)}
             className="w-full bg-[#181818] border border-[#404040] rounded px-3 py-1.5 text-xs text-white mb-2 focus:border-[#5B5FC7] focus:outline-none"
           />
@@ -218,7 +237,22 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             {isSearching ? (
               <p className="text-xs text-gray-400 py-2 text-center">Đang tìm kiếm...</p>
             ) : searchResults.length === 0 ? (
-              <p className="text-xs text-gray-400 py-2 text-center">Không tìm thấy ai</p>
+              <div className="py-2.5 text-center space-y-2">
+                <p className="text-xs text-gray-400">Chưa có bạn bè phù hợp</p>
+                {onOpenAddFriend && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNewChatModal(false)
+                      onOpenAddFriend()
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#5B5FC7] hover:bg-[#4f52b2] text-[11px] font-semibold text-white transition-colors"
+                  >
+                    <UserPlus size={13} />
+                    <span>Kết bạn bằng Mã QR / Mã mời</span>
+                  </button>
+                )}
+              </div>
             ) : (
               searchResults.map((user) => {
                 const st = (user.status as UserPresenceStatus) || 'OFFLINE'

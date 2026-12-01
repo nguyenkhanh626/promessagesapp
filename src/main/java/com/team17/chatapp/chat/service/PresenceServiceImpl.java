@@ -6,8 +6,11 @@ import com.team17.chatapp.auth.entity.UserStatus;
 import com.team17.chatapp.auth.repository.UserRepository;
 import com.team17.chatapp.chat.dto.PresenceEventDto;
 import com.team17.chatapp.exception.AppException;
+import com.team17.chatapp.friend.entity.FriendshipStatus;
+import com.team17.chatapp.friend.repository.FriendshipRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -15,7 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -27,6 +32,9 @@ public class PresenceServiceImpl implements PresenceService {
 
     private final UserRepository userRepository;
     private final SimpMessagingTemplate messagingTemplate;
+
+    @Autowired(required = false)
+    private FriendshipRepository friendshipRepository;
 
     // In-memory presence cache: userId -> UserStatus thực tế đang hiển thị
     private final ConcurrentHashMap<UUID, UserStatus> presenceCache = new ConcurrentHashMap<>();
@@ -113,7 +121,22 @@ public class PresenceServiceImpl implements PresenceService {
     @Transactional(readOnly = true)
     public List<UserDto> getUserDirectory(UUID currentUserId, String query, UserStatus statusFilter) {
         List<User> users;
-        if (query == null || query.isBlank()) {
+        if (friendshipRepository != null) {
+            Set<UUID> friendIds = friendshipRepository
+                    .findAllByUserIdAndStatus(currentUserId, FriendshipStatus.ACCEPTED)
+                    .stream()
+                    .map(f -> f.getRequesterId().equals(currentUserId) ? f.getAddresseeId() : f.getRequesterId())
+                    .collect(Collectors.toSet());
+            if (friendIds.isEmpty()) {
+                return List.of();
+            }
+            String q = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
+            users = userRepository.findAllById(friendIds).stream()
+                    .filter(u -> q.isEmpty()
+                            || (u.getDisplayName() != null && u.getDisplayName().toLowerCase(Locale.ROOT).contains(q))
+                            || (u.getEmail() != null && u.getEmail().toLowerCase(Locale.ROOT).contains(q)))
+                    .collect(Collectors.toList());
+        } else if (query == null || query.isBlank()) {
             users = userRepository.findTop20ByIdNotOrderByDisplayNameAsc(currentUserId);
         } else {
             users = userRepository.searchUsers(query.trim(), currentUserId);

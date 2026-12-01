@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { AlertCircle, CheckCircle2, X } from 'lucide-react'
 import { ChatSidebar } from '../components/chat/ChatSidebar'
 import { ChatWindow } from '../components/chat/ChatWindow'
 import { ConversationAssetsDrawer } from '../components/chat/ConversationAssetsDrawer'
 import { CreateGroupModal } from '../components/chat/CreateGroupModal'
 import { FilePreviewModal, type PreviewableFile } from '../components/chat/FilePreviewModal'
+import { FriendsAndQrModal, type FriendsModalTab } from '../components/chat/FriendsAndQrModal'
 import { GroupMembersPanel } from '../components/chat/GroupMembersPanel'
-import { UserDirectoryModal } from '../components/chat/UserDirectoryModal'
 import { chatService } from '../services/chatService'
+import { friendService } from '../services/friendService'
 import { useAuth } from '../context/AuthContext'
 import { useChatWebSocket } from '../hooks/useChatWebSocket'
 import type {
@@ -22,11 +24,13 @@ import type {
   UserPresenceStatus,
 } from '../types/chat'
 import type { User } from '../types/auth'
+import type { FriendRealtimeEvent, FriendRequestItem } from '../types/friend'
 
 const MESSAGE_PAGE_SIZE = 30
 
 export const ChatPage: React.FC = () => {
   const { user: currentUser, token, myStatus, updateMyStatus, syncMyStatusLocal } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
@@ -43,7 +47,10 @@ export const ChatPage: React.FC = () => {
   const [previewFile, setPreviewFile] = useState<PreviewableFile | null>(null)
   const [jumpToMessageId, setJumpToMessageId] = useState<string | null>(null)
   const [showCreateGroupModal, setShowCreateGroupModal] = useState(false)
-  const [showDirectoryModal, setShowDirectoryModal] = useState(false)
+  const [friendsModalTab, setFriendsModalTab] = useState<FriendsModalTab | null>(null)
+  const [prefilledInviteCode, setPrefilledInviteCode] = useState<string | null>(null)
+  const [incomingFriendRequests, setIncomingFriendRequests] = useState<FriendRequestItem[]>([])
+  const [outgoingFriendRequests, setOutgoingFriendRequests] = useState<FriendRequestItem[]>([])
   const [searchResults, setSearchResults] = useState<User[]>([])
   const [isSearching, setIsSearching] = useState(false)
   const [isSending, setIsSending] = useState(false)
@@ -79,9 +86,35 @@ export const ChatPage: React.FC = () => {
     }
   }, [activeConversation, showToast])
 
+  const refreshFriendRequests = useCallback(async () => {
+    try {
+      const [incoming, outgoing] = await Promise.all([
+        friendService.getIncomingRequests(),
+        friendService.getOutgoingRequests(),
+      ])
+      setIncomingFriendRequests(incoming)
+      setOutgoingFriendRequests(outgoing)
+    } catch {
+      // Ignore transient error
+    }
+  }, [])
+
   useEffect(() => {
     loadConversations()
+    refreshFriendRequests()
   }, [])
+
+  // Tự động mở hộp thoại Kết bạn khi người dùng truy cập từ đường dẫn mã QR (?invite=PM-XXXXXX)
+  useEffect(() => {
+    const inviteParam = searchParams.get('invite')
+    if (inviteParam && inviteParam.trim()) {
+      setPrefilledInviteCode(inviteParam.trim())
+      setFriendsModalTab('QR_INVITE')
+      const nextParams = new URLSearchParams(searchParams)
+      nextParams.delete('invite')
+      setSearchParams(nextParams, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
 
   const activeConversationIdRef = useRef<string | null>(null)
   activeConversationIdRef.current = activeConversation?.id || null
@@ -398,7 +431,26 @@ export const ChatPage: React.FC = () => {
     )
   }, [])
 
-  // Lắng nghe WebSocket (Chat + Typing + Presence + Nhóm mới + Pin + Reaction)
+  // 9. Xử lý sự kiện Kết bạn thời gian thực (lời mời mới, đồng ý kết bạn, hủy kết bạn)
+  const handleFriendEvent = useCallback(
+    (event: FriendRealtimeEvent) => {
+      refreshFriendRequests()
+      if (event.type === 'REQUEST_RECEIVED') {
+        showToast(
+          `👋 ${event.actorName || 'Một người dùng'} vừa gửi lời mời kết bạn cho bạn!`,
+          'success'
+        )
+      } else if (event.type === 'REQUEST_ACCEPTED' && event.actorId !== currentUser?.id) {
+        showToast(
+          `🎉 Bạn và ${event.actorName || 'người dùng'} đã trở thành bạn bè!`,
+          'success'
+        )
+      }
+    },
+    [currentUser?.id, refreshFriendRequests, showToast]
+  )
+
+  // Lắng nghe WebSocket (Chat + Typing + Presence + Nhóm mới + Pin + Reaction + Kết bạn)
   const { sendTypingSignal } = useChatWebSocket(
     activeConversation ? activeConversation.id : null,
     token,
@@ -407,7 +459,8 @@ export const ChatPage: React.FC = () => {
     handlePresenceEvent,
     handleConversationUpdate,
     handlePinEvent,
-    handleReactionEvent
+    handleReactionEvent,
+    handleFriendEvent
   )
 
   const handleTypingChange = useCallback(
@@ -532,8 +585,12 @@ export const ChatPage: React.FC = () => {
         }
         return prev
       })
-    } catch (err) {
+    } catch (err: any) {
       console.error('Lỗi bắt đầu chat 1-1:', err)
+      showToast(
+        err?.response?.data?.message ||
+          'Hai bạn chưa kết bạn. Vui lòng kết bạn qua mã QR hoặc mã giới thiệu trước!'
+      )
     }
   }
 
@@ -660,9 +717,16 @@ export const ChatPage: React.FC = () => {
             setIsMobileSidebarOpen(false)
           }}
           onOpenDirectory={() => {
-            setShowDirectoryModal(true)
+            setPrefilledInviteCode(null)
+            setFriendsModalTab('FRIENDS')
             setIsMobileSidebarOpen(false)
           }}
+          onOpenAddFriend={() => {
+            setPrefilledInviteCode(null)
+            setFriendsModalTab(incomingFriendRequests.length > 0 ? 'REQUESTS' : 'QR_INVITE')
+            setIsMobileSidebarOpen(false)
+          }}
+          pendingFriendRequestsCount={incomingFriendRequests.length}
           onCloseMobileSidebar={() => setIsMobileSidebarOpen(false)}
           currentUserStatus={myStatus}
           onChangeMyStatus={handleChangeMyStatus}
@@ -755,10 +819,19 @@ export const ChatPage: React.FC = () => {
         isSearching={isSearching}
       />
 
-      <UserDirectoryModal
-        isOpen={showDirectoryModal}
-        onClose={() => setShowDirectoryModal(false)}
+      <FriendsAndQrModal
+        isOpen={friendsModalTab !== null}
+        initialTab={friendsModalTab || 'QR_INVITE'}
+        initialInviteCode={prefilledInviteCode}
+        incomingRequests={incomingFriendRequests}
+        outgoingRequests={outgoingFriendRequests}
+        onRefreshRequests={refreshFriendRequests}
+        onClose={() => {
+          setFriendsModalTab(null)
+          setPrefilledInviteCode(null)
+        }}
         onStartDirectChat={handleStartDirectChat}
+        onShowToast={showToast}
       />
     </div>
   )

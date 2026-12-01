@@ -13,14 +13,16 @@ import com.team17.chatapp.chat.entity.MessageType;
 import com.team17.chatapp.chat.repository.ConversationMemberRepository;
 import com.team17.chatapp.chat.repository.ConversationRepository;
 import com.team17.chatapp.chat.repository.MessageRepository;
+import com.team17.chatapp.friend.service.FriendshipService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Slf4j
 @Component
@@ -32,6 +34,9 @@ public class DataInitializer implements CommandLineRunner {
     private final ConversationMemberRepository conversationMemberRepository;
     private final MessageRepository messageRepository;
     private final PasswordEncoder passwordEncoder;
+
+    @Autowired(required = false)
+    private FriendshipService friendshipService;
 
     @Override
     public void run(String... args) {
@@ -52,8 +57,33 @@ public class DataInitializer implements CommandLineRunner {
                     "https://ui-avatars.com/api/?name=Nguyễn+Thị+B&background=008080&color=fff&bold=true"
             );
 
+            // Cấp mã giới thiệu PM-XXXXXX cho toàn bộ người dùng hiện có nếu chưa có
+            if (friendshipService != null) {
+                for (User u : userRepository.findAll()) {
+                    friendshipService.ensureUserHasInviteCode(u);
+                }
+            }
+
             if (user1 != null && user2 != null) {
+                if (friendshipService != null) {
+                    friendshipService.ensureAcceptedFriendship(user1.getId(), user2.getId());
+                }
                 initSampleConversation(user1, user2);
+            }
+
+            // Đồng bộ quan hệ bạn bè cho các cuộc trò chuyện 1-1 đã có từ trước
+            if (friendshipService != null) {
+                for (Conversation conv : conversationRepository.findAll()) {
+                    if (conv.getType() == ConversationType.DIRECT) {
+                        List<ConversationMember> members = conversationMemberRepository.findByConversationId(conv.getId());
+                        if (members.size() == 2) {
+                            friendshipService.ensureAcceptedFriendship(
+                                    members.get(0).getUserId(),
+                                    members.get(1).getUserId()
+                            );
+                        }
+                    }
+                }
             }
 
             log.info("Default user accounts initialization completed.");
@@ -77,6 +107,9 @@ public class DataInitializer implements CommandLineRunner {
                     if (existingUser.getPreferredStatus() == null) {
                         existingUser.setPreferredStatus(UserStatus.ONLINE);
                     }
+                    if (existingUser.getInviteCode() == null || existingUser.getInviteCode().isBlank()) {
+                        existingUser.setInviteCode(User.generateRandomInviteCode());
+                    }
                     existingUser.setRole(Role.ROLE_USER);
                     User updated = userRepository.save(existingUser);
                     log.info("Updated password & profile for sample user: {}", normalizedEmail);
@@ -90,6 +123,7 @@ public class DataInitializer implements CommandLineRunner {
                             .avatarUrl(avatarUrl)
                             .status(UserStatus.OFFLINE)
                             .preferredStatus(UserStatus.ONLINE)
+                            .inviteCode(User.generateRandomInviteCode())
                             .role(Role.ROLE_USER)
                             .build();
                     User saved = userRepository.save(newUser);
@@ -140,4 +174,3 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 }
-
