@@ -22,6 +22,7 @@ public class UserDto {
     private String displayName;
     private String avatarUrl;
     private UserStatus status;
+    private String inviteCode;
     private Role role;
     private LocalDateTime createdAt;
 
@@ -35,6 +36,7 @@ public class UserDto {
                 .displayName(user.getDisplayName())
                 .avatarUrl(user.getAvatarUrl())
                 .status(user.getStatus())
+                .inviteCode(user.getInviteCode())
                 .role(user.getRole())
                 .createdAt(user.getCreatedAt())
                 .build();

@@ -15,6 +15,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.security.SecureRandom;
 import java.util.Collection;
 import java.util.List;
 
@@ -48,6 +49,20 @@ public class User extends BaseEntity implements UserDetails {
     @Column(name = "preferred_status", length = 20)
     @Builder.Default
     private UserStatus preferredStatus = UserStatus.ONLINE;
+
+    @Column(name = "invite_code", unique = true, length = 20)
+    private String inviteCode;
+
+    private static final String INVITE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    private static final SecureRandom INVITE_RANDOM = new SecureRandom();
+
+    public static String generateRandomInviteCode() {
+        StringBuilder sb = new StringBuilder("PM-");
+        for (int i = 0; i < 6; i++) {
+            sb.append(INVITE_ALPHABET.charAt(INVITE_RANDOM.nextInt(INVITE_ALPHABET.length())));
+        }
+        return sb.toString();
+    }
 
     public UserStatus getEffectivePreferredStatus() {
         return preferredStatus != null ? preferredStatus : UserStatus.ONLINE;

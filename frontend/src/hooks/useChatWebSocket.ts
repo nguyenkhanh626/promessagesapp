@@ -8,6 +8,7 @@ import type {
   ReactionEvent,
   TypingEvent,
 } from '../types/chat'
+import type { FriendRealtimeEvent } from '../types/friend'
 
 function sendStompFrame(socket: WebSocket | null, lines: string[], body: string = '') {
   if (!socket || socket.readyState !== WebSocket.OPEN) return
@@ -49,7 +50,8 @@ export function useChatWebSocket(
   onPresenceEvent?: (event: PresenceEvent) => void,
   onConversationUpdate?: (conversation: Conversation) => void,
   onPinEvent?: (event: PinMessageEvent) => void,
-  onReactionEvent?: (event: ReactionEvent) => void
+  onReactionEvent?: (event: ReactionEvent) => void,
+  onFriendEvent?: (event: FriendRealtimeEvent) => void
 ) {
   const wsRef = useRef<WebSocket | null>(null)
   const isConnectedRef = useRef<boolean>(false)
@@ -65,6 +67,7 @@ export function useChatWebSocket(
     onConversationUpdate,
     onPinEvent,
     onReactionEvent,
+    onFriendEvent,
   })
   handlersRef.current = {
     onNewMessage,
@@ -73,6 +76,7 @@ export function useChatWebSocket(
     onConversationUpdate,
     onPinEvent,
     onReactionEvent,
+    onFriendEvent,
   }
 
   // 1. Duy trì MỘT kết nối STOMP WebSocket bền vững duy nhất xuyên suốt phiên đăng nhập
@@ -135,6 +139,11 @@ export function useChatWebSocket(
               'id:sub-user-messages',
               'destination:/user/queue/messages',
             ])
+            sendStompFrame(socket, [
+              'SUBSCRIBE',
+              'id:sub-user-friends',
+              'destination:/user/queue/friends',
+            ])
 
             const currentConvId = desiredConvRef.current
             if (currentConvId) {
@@ -169,6 +178,10 @@ export function useChatWebSocket(
                 } else if (headersPart.includes('/queue/messages')) {
                   if (parsed && parsed.id) {
                     h.onNewMessage(parsed as Message)
+                  }
+                } else if (headersPart.includes('/queue/friends')) {
+                  if (h.onFriendEvent && parsed && parsed.type) {
+                    h.onFriendEvent(parsed as FriendRealtimeEvent)
                   }
                 } else if (headersPart.includes('/reaction')) {
                   if (h.onReactionEvent && parsed && parsed.messageId) {
@@ -228,6 +241,7 @@ export function useChatWebSocket(
           sendStompFrame(socket, ['UNSUBSCRIBE', 'id:sub-presence'])
           sendStompFrame(socket, ['UNSUBSCRIBE', 'id:sub-user-conversations'])
           sendStompFrame(socket, ['UNSUBSCRIBE', 'id:sub-user-messages'])
+          sendStompFrame(socket, ['UNSUBSCRIBE', 'id:sub-user-friends'])
           sendStompFrame(socket, ['DISCONNECT'])
         }
         socket.close()

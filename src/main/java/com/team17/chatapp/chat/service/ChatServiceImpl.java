@@ -28,6 +28,7 @@ import com.team17.chatapp.chat.repository.ConversationRepository;
 import com.team17.chatapp.chat.repository.MessageReactionRepository;
 import com.team17.chatapp.chat.repository.MessageRepository;
 import com.team17.chatapp.exception.AppException;
+import com.team17.chatapp.friend.service.FriendshipService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,6 +65,9 @@ public class ChatServiceImpl implements ChatService {
 
     @Autowired(required = false)
     private PresenceService presenceService;
+
+    @Autowired(required = false)
+    private FriendshipService friendshipService;
 
     private UserDto toUserDtoWithPresence(User u) {
         if (u == null) return null;
@@ -129,6 +133,12 @@ public class ChatServiceImpl implements ChatService {
         if (existingConversation.isPresent()) {
             conversation = existingConversation.get();
         } else {
+            if (friendshipService != null && !friendshipService.areFriends(currentUserId, targetUserId)) {
+                throw new AppException(
+                        "Hai bạn chưa kết bạn. Vui lòng kết bạn qua mã giới thiệu hoặc mã QR trước khi nhắn tin!",
+                        HttpStatus.FORBIDDEN
+                );
+            }
             conversation = Conversation.builder()
                     .type(ConversationType.DIRECT)
                     .lastMessageAt(LocalDateTime.now())
@@ -206,6 +216,9 @@ public class ChatServiceImpl implements ChatService {
         uniqueMemberIds.remove(creatorId);
 
         for (UUID memberId : uniqueMemberIds) {
+            if (friendshipService != null && !friendshipService.areFriends(creatorId, memberId)) {
+                throw new AppException("Chỉ có thể mời bạn bè đã kết nối vào nhóm trò chuyện", HttpStatus.FORBIDDEN);
+            }
             if (userRepository.existsById(memberId)) {
                 ConversationMember member = ConversationMember.builder()
                         .conversationId(conversation.getId())
@@ -838,6 +851,9 @@ public class ChatServiceImpl implements ChatService {
     @Override
     @Transactional(readOnly = true)
     public List<UserDto> searchUsers(String query, UUID currentUserId) {
+        if (friendshipService != null) {
+            return friendshipService.getFriends(currentUserId, query, null);
+        }
         List<User> users;
         if (query == null || query.isBlank()) {
             users = userRepository.findTop20ByIdNotOrderByDisplayNameAsc(currentUserId);

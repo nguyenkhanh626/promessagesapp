@@ -17,6 +17,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByEmail(String email);
 
+    Optional<User> findByInviteCodeIgnoreCase(String inviteCode);
+
+    boolean existsByInviteCodeIgnoreCase(String inviteCode);
+
     @Query("SELECT u FROM User u WHERE u.id != :currentUserId AND " +
            "(LOWER(u.displayName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
            "LOWER(u.email) LIKE LOWER(CONCAT('%', :query, '%')))")

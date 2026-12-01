@@ -4,6 +4,7 @@ export interface User {
   displayName: string
   avatarUrl?: string
   status: 'ONLINE' | 'OFFLINE' | 'BUSY' | 'AWAY'
+  inviteCode?: string
   role: 'ROLE_USER' | 'ROLE_ADMIN'
   createdAt?: string
 }
