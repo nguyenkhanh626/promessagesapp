@@ -95,4 +95,25 @@ class PresenceServiceTest {
         assertEquals("Nguyen Van A", directory.get(0).getDisplayName());
         assertEquals(UserStatus.ONLINE, directory.get(0).getStatus());
     }
+
+    @Test
+    @DisplayName("Giữ nguyên trạng thái OFFLINE / BUSY / AWAY khi người dùng reload trang hoặc kết nối lại")
+    void testManualOfflineAndBusyPersistedAcrossReloadAndReconnect() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(sampleUser));
+        when(userRepository.findByEmail("user1@example.com")).thenReturn(Optional.of(sampleUser));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // 1. Người dùng chủ động chọn Ngoại tuyến (OFFLINE)
+        presenceService.updateUserStatus(userId, UserStatus.OFFLINE);
+        assertEquals(UserStatus.OFFLINE, sampleUser.getPreferredStatus());
+
+        // 2. Trình duyệt đóng kết nối cũ khi nhấn F5 Reload rồi kết nối lại
+        presenceService.handleUserDisconnected("user1@example.com");
+        PresenceEventDto reconnectedEvent = presenceService.handleUserConnected("user1@example.com");
+
+        assertNotNull(reconnectedEvent);
+        assertEquals(UserStatus.OFFLINE, reconnectedEvent.getStatus());
+        assertEquals(UserStatus.OFFLINE, sampleUser.getStatus());
+        assertEquals(UserStatus.OFFLINE, sampleUser.getPreferredStatus());
+    }
 }

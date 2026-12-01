@@ -9,6 +9,38 @@ import type {
   TypingEvent,
 } from '../types/chat'
 
+function sendStompFrame(socket: WebSocket | null, lines: string[], body: string = '') {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return
+  const frame = `${lines.join('\n')}\n\n${body}\0`
+  socket.send(frame)
+}
+
+function subscribeConversationChannels(socket: WebSocket | null, convId: string) {
+  sendStompFrame(socket, ['SUBSCRIBE', `id:sub-${convId}`, `destination:/topic/chat/${convId}`])
+  sendStompFrame(socket, [
+    'SUBSCRIBE',
+    `id:sub-typing-${convId}`,
+    `destination:/topic/chat/${convId}/typing`,
+  ])
+  sendStompFrame(socket, [
+    'SUBSCRIBE',
+    `id:sub-pin-${convId}`,
+    `destination:/topic/chat/${convId}/pin`,
+  ])
+  sendStompFrame(socket, [
+    'SUBSCRIBE',
+    `id:sub-reaction-${convId}`,
+    `destination:/topic/chat/${convId}/reaction`,
+  ])
+}
+
+function unsubscribeConversationChannels(socket: WebSocket | null, convId: string) {
+  sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-${convId}`])
+  sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-typing-${convId}`])
+  sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-pin-${convId}`])
+  sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-reaction-${convId}`])
+}
+
 export function useChatWebSocket(
   conversationId: string | null,
   token: string | null,
@@ -21,12 +53,35 @@ export function useChatWebSocket(
 ) {
   const wsRef = useRef<WebSocket | null>(null)
   const isConnectedRef = useRef<boolean>(false)
+  const activeSubscribedConvRef = useRef<string | null>(null)
+  const desiredConvRef = useRef<string | null>(conversationId)
+  desiredConvRef.current = conversationId
 
+  // Giữ tham chiếu hàm xử lý mới nhất để không phải đóng/mở lại WebSocket khi chuyển hội thoại
+  const handlersRef = useRef({
+    onNewMessage,
+    onTypingEvent,
+    onPresenceEvent,
+    onConversationUpdate,
+    onPinEvent,
+    onReactionEvent,
+  })
+  handlersRef.current = {
+    onNewMessage,
+    onTypingEvent,
+    onPresenceEvent,
+    onConversationUpdate,
+    onPinEvent,
+    onReactionEvent,
+  }
+
+  // 1. Duy trì MỘT kết nối STOMP WebSocket bền vững duy nhất xuyên suốt phiên đăng nhập
   useEffect(() => {
     if (!token) return
 
     let socket: WebSocket | null = null
-    let reconnectTimeout: any = null
+    let reconnectTimeout: ReturnType<typeof setTimeout> | null = null
+    let heartbeatInterval: ReturnType<typeof setInterval> | null = null
     let isUnmounted = false
 
     function connect() {
@@ -41,72 +96,50 @@ export function useChatWebSocket(
             socket?.close()
             return
           }
-          const connectFrame = [
+          sendStompFrame(socket, [
             'CONNECT',
             'accept-version:1.2,1.1,1.0',
             'heart-beat:10000,10000',
             `Authorization:Bearer ${token}`,
-            '\n',
-          ].join('\n') + '\0'
-
-          socket?.send(connectFrame)
+          ])
         }
 
         socket.onmessage = (event) => {
           if (isUnmounted) return
-          const raw = event.data as string
+          const raw = String(event.data || '')
+          if (!raw || raw === '\n' || raw === '\r\n') return
 
           if (raw.startsWith('CONNECTED')) {
             isConnectedRef.current = true
 
-            const subPresenceFrame = [
+            // Gửi heartbeat định kỳ để Nginx / Broker không đóng kết nối nhàn rỗi
+            if (heartbeatInterval) clearInterval(heartbeatInterval)
+            heartbeatInterval = setInterval(() => {
+              if (socket && socket.readyState === WebSocket.OPEN) {
+                socket.send('\n')
+              }
+            }, 10000)
+
+            sendStompFrame(socket, [
               'SUBSCRIBE',
               'id:sub-presence',
               'destination:/topic/presence',
-              '\n',
-            ].join('\n') + '\0'
-            socket?.send(subPresenceFrame)
-
-            const subConversationsFrame = [
+            ])
+            sendStompFrame(socket, [
               'SUBSCRIBE',
               'id:sub-user-conversations',
               'destination:/user/queue/conversations',
-              '\n',
-            ].join('\n') + '\0'
-            socket?.send(subConversationsFrame)
+            ])
+            sendStompFrame(socket, [
+              'SUBSCRIBE',
+              'id:sub-user-messages',
+              'destination:/user/queue/messages',
+            ])
 
-            if (conversationId) {
-              const subChatFrame = [
-                'SUBSCRIBE',
-                `id:sub-${conversationId}`,
-                `destination:/topic/chat/${conversationId}`,
-                '\n',
-              ].join('\n') + '\0'
-              socket?.send(subChatFrame)
-
-              const subTypingFrame = [
-                'SUBSCRIBE',
-                `id:sub-typing-${conversationId}`,
-                `destination:/topic/chat/${conversationId}/typing`,
-                '\n',
-              ].join('\n') + '\0'
-              socket?.send(subTypingFrame)
-
-              const subPinFrame = [
-                'SUBSCRIBE',
-                `id:sub-pin-${conversationId}`,
-                `destination:/topic/chat/${conversationId}/pin`,
-                '\n',
-              ].join('\n') + '\0'
-              socket?.send(subPinFrame)
-
-              const subReactionFrame = [
-                'SUBSCRIBE',
-                `id:sub-reaction-${conversationId}`,
-                `destination:/topic/chat/${conversationId}/reaction`,
-                '\n',
-              ].join('\n') + '\0'
-              socket?.send(subReactionFrame)
+            const currentConvId = desiredConvRef.current
+            if (currentConvId) {
+              subscribeConversationChannels(socket, currentConvId)
+              activeSubscribedConvRef.current = currentConvId
             }
             return
           }
@@ -114,7 +147,8 @@ export function useChatWebSocket(
           if (raw.startsWith('MESSAGE')) {
             const doubleCrlf = raw.indexOf('\r\n\r\n')
             const doubleLf = raw.indexOf('\n\n')
-            const bodyStart = doubleCrlf !== -1 ? doubleCrlf + 4 : (doubleLf !== -1 ? doubleLf + 2 : -1)
+            const bodyStart =
+              doubleCrlf !== -1 ? doubleCrlf + 4 : doubleLf !== -1 ? doubleLf + 2 : -1
             const headerEnd = doubleCrlf !== -1 ? doubleCrlf : doubleLf
 
             if (bodyStart !== -1 && headerEnd !== -1) {
@@ -123,33 +157,36 @@ export function useChatWebSocket(
 
               try {
                 const parsed = JSON.parse(body)
+                const h = handlersRef.current
                 if (headersPart.includes('/topic/presence')) {
-                  if (onPresenceEvent && parsed && parsed.userId) {
-                    onPresenceEvent(parsed as PresenceEvent)
+                  if (h.onPresenceEvent && parsed && parsed.userId) {
+                    h.onPresenceEvent(parsed as PresenceEvent)
                   }
                 } else if (headersPart.includes('/queue/conversations')) {
-                  if (onConversationUpdate && parsed && parsed.id) {
-                    onConversationUpdate(parsed as Conversation)
+                  if (h.onConversationUpdate && parsed && parsed.id) {
+                    h.onConversationUpdate(parsed as Conversation)
+                  }
+                } else if (headersPart.includes('/queue/messages')) {
+                  if (parsed && parsed.id) {
+                    h.onNewMessage(parsed as Message)
                   }
                 } else if (headersPart.includes('/reaction')) {
-                  if (onReactionEvent && parsed && parsed.messageId) {
-                    onReactionEvent(parsed as ReactionEvent)
+                  if (h.onReactionEvent && parsed && parsed.messageId) {
+                    h.onReactionEvent(parsed as ReactionEvent)
                   }
                 } else if (headersPart.includes('/pin')) {
-                  if (onPinEvent && parsed && parsed.messageId) {
-                    onPinEvent(parsed as PinMessageEvent)
+                  if (h.onPinEvent && parsed && parsed.messageId) {
+                    h.onPinEvent(parsed as PinMessageEvent)
                   }
                 } else if (headersPart.includes('/typing')) {
-                  if (onTypingEvent && parsed && parsed.conversationId) {
-                    onTypingEvent(parsed as TypingEvent)
+                  if (h.onTypingEvent && parsed && parsed.conversationId) {
+                    h.onTypingEvent(parsed as TypingEvent)
                   }
-                } else {
-                  if (parsed && parsed.id) {
-                    onNewMessage(parsed as Message)
-                  }
+                } else if (parsed && parsed.id) {
+                  h.onNewMessage(parsed as Message)
                 }
               } catch {
-                // Ignore parse error
+                // Bỏ qua lỗi parse bản tin không phải JSON
               }
             }
           }
@@ -161,10 +198,15 @@ export function useChatWebSocket(
 
         socket.onclose = () => {
           isConnectedRef.current = false
+          activeSubscribedConvRef.current = null
+          if (heartbeatInterval) {
+            clearInterval(heartbeatInterval)
+            heartbeatInterval = null
+          }
           if (!isUnmounted) {
             reconnectTimeout = setTimeout(() => {
               if (token && !isUnmounted) connect()
-            }, 4000)
+            }, 3000)
           }
         }
       } catch {
@@ -177,38 +219,43 @@ export function useChatWebSocket(
     return () => {
       isUnmounted = true
       if (reconnectTimeout) clearTimeout(reconnectTimeout)
+      if (heartbeatInterval) clearInterval(heartbeatInterval)
       if (socket) {
         if (isConnectedRef.current && socket.readyState === WebSocket.OPEN) {
-          if (conversationId) {
-            const unsubChat = ['UNSUBSCRIBE', `id:sub-${conversationId}`, '\n'].join('\n') + '\0'
-            const unsubTyping = ['UNSUBSCRIBE', `id:sub-typing-${conversationId}`, '\n'].join('\n') + '\0'
-            const unsubPin = ['UNSUBSCRIBE', `id:sub-pin-${conversationId}`, '\n'].join('\n') + '\0'
-            const unsubReaction = ['UNSUBSCRIBE', `id:sub-reaction-${conversationId}`, '\n'].join('\n') + '\0'
-            socket.send(unsubChat)
-            socket.send(unsubTyping)
-            socket.send(unsubPin)
-            socket.send(unsubReaction)
+          if (activeSubscribedConvRef.current) {
+            unsubscribeConversationChannels(socket, activeSubscribedConvRef.current)
           }
-          const unsubPresence = ['UNSUBSCRIBE', 'id:sub-presence', '\n'].join('\n') + '\0'
-          const unsubConversations = ['UNSUBSCRIBE', 'id:sub-user-conversations', '\n'].join('\n') + '\0'
-          socket.send(unsubPresence)
-          socket.send(unsubConversations)
+          sendStompFrame(socket, ['UNSUBSCRIBE', 'id:sub-presence'])
+          sendStompFrame(socket, ['UNSUBSCRIBE', 'id:sub-user-conversations'])
+          sendStompFrame(socket, ['UNSUBSCRIBE', 'id:sub-user-messages'])
+          sendStompFrame(socket, ['DISCONNECT'])
         }
         socket.close()
       }
       wsRef.current = null
       isConnectedRef.current = false
+      activeSubscribedConvRef.current = null
     }
-  }, [
-    conversationId,
-    token,
-    onNewMessage,
-    onTypingEvent,
-    onPresenceEvent,
-    onConversationUpdate,
-    onPinEvent,
-    onReactionEvent,
-  ])
+  }, [token])
+
+  // 2. Chuyển đổi kênh SUBSCRIBE khi đổi cuộc trò chuyện mà KHÔNG ngắt kết nối WebSocket
+  useEffect(() => {
+    const socket = wsRef.current
+    if (!socket || !isConnectedRef.current || socket.readyState !== WebSocket.OPEN) {
+      return
+    }
+
+    const prevConvId = activeSubscribedConvRef.current
+    if (prevConvId && prevConvId !== conversationId) {
+      unsubscribeConversationChannels(socket, prevConvId)
+      activeSubscribedConvRef.current = null
+    }
+
+    if (conversationId && activeSubscribedConvRef.current !== conversationId) {
+      subscribeConversationChannels(socket, conversationId)
+      activeSubscribedConvRef.current = conversationId
+    }
+  }, [conversationId])
 
   const sendTypingSignal = useCallback(
     (typing: boolean) => {
@@ -220,15 +267,11 @@ export function useChatWebSocket(
         typing,
       })
 
-      const sendFrame = [
-        'SEND',
-        'destination:/app/chat.typing',
-        'content-type:application/json',
-        '\n',
-        payload,
-      ].join('\n') + '\0'
-
-      wsRef.current.send(sendFrame)
+      sendStompFrame(
+        wsRef.current,
+        ['SEND', 'destination:/app/chat.typing', 'content-type:application/json'],
+        payload
+      )
     },
     [conversationId]
   )

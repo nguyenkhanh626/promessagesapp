@@ -1,19 +1,31 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import type { LoginPayload, RegisterPayload, User } from '../types/auth'
+import type { UserPresenceStatus } from '../types/chat'
 import { authService } from '../services/authService'
+import { chatService } from '../services/chatService'
 
 interface AuthContextType {
   user: User | null
   token: string | null
+  myStatus: UserPresenceStatus
   isAuthenticated: boolean
   isLoading: boolean
   login: (payload: LoginPayload) => Promise<void>
   register: (payload: RegisterPayload) => Promise<void>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
+  updateMyStatus: (status: UserPresenceStatus) => Promise<void>
+  syncMyStatusLocal: (status: UserPresenceStatus) => void
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
+
+function normalizePresence(raw?: string): UserPresenceStatus {
+  if (raw === 'ONLINE' || raw === 'BUSY' || raw === 'AWAY' || raw === 'OFFLINE') {
+    return raw
+  }
+  return 'ONLINE'
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(() => {
@@ -44,19 +56,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     verifyAuth()
   }, [])
 
-  // Đồng bộ phiên đăng nhập giữa nhiều tab trên cùng trình duyệt
+  // Đồng bộ phiên đăng nhập & trạng thái người dùng giữa nhiều tab trên cùng trình duyệt
   useEffect(() => {
     const handleStorageChange = (event: StorageEvent) => {
       if (event.storageArea !== localStorage) return
 
-      // Trường hợp xóa toàn bộ localStorage hoặc xóa token (Logout ở tab khác)
       if (event.key === null || (event.key === 'token' && !event.newValue)) {
         setToken(null)
         setUser(null)
         return
       }
 
-      // Trường hợp đổi sang token mới (Đăng nhập tài khoản khác ở tab khác)
       if (event.key === 'token' && event.newValue && event.newValue !== event.oldValue) {
         setToken(event.newValue)
         const savedUser = localStorage.getItem('user')
@@ -67,11 +77,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setUser(null)
           }
         }
-        // Reload để đóng WebSocket/WebRTC cũ và nạp lại toàn bộ dữ liệu đúng theo tài khoản mới
         window.location.reload()
       }
 
-      // Cập nhật thông tin user nếu thay đổi ở tab khác
       if (event.key === 'user') {
         if (!event.newValue) {
           setUser(null)
@@ -90,6 +98,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.removeEventListener('storage', handleStorageChange)
     }
   }, [])
+
+  const syncMyStatusLocal = useCallback((nextStatus: UserPresenceStatus) => {
+    setUser((prev) => {
+      if (!prev || prev.status === nextStatus) return prev
+      const updated = { ...prev, status: nextStatus }
+      localStorage.setItem('user', JSON.stringify(updated))
+      return updated
+    })
+  }, [])
+
+  const updateMyStatus = useCallback(
+    async (nextStatus: UserPresenceStatus) => {
+      syncMyStatusLocal(nextStatus)
+      try {
+        const event = await chatService.updateMyStatus(nextStatus)
+        if (event?.status) {
+          syncMyStatusLocal(event.status)
+        }
+      } catch (err) {
+        console.error('Không thể cập nhật trạng thái hoạt động:', err)
+      }
+    },
+    [syncMyStatusLocal]
+  )
 
   const handleLogin = async (payload: LoginPayload) => {
     const authData = await authService.login(payload)
@@ -125,17 +157,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }
 
+  const myStatus = normalizePresence(user?.status)
+
   return (
     <AuthContext.Provider
       value={{
         user,
         token,
+        myStatus,
         isAuthenticated: !!token && !!user,
         isLoading,
         login: handleLogin,
         register: handleRegister,
         logout: handleLogout,
         refreshUser,
+        updateMyStatus,
+        syncMyStatusLocal,
       }}
     >
       {children}
@@ -150,4 +187,3 @@ export const useAuth = (): AuthContextType => {
   }
   return context
 }
-

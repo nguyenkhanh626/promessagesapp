@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Download, ExternalLink, FileText, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { buildFileDownloadUrl, resolveFileUrl } from '../../config/runtimeConfig'
 
 export interface PreviewableFile {
   fileUrl: string
@@ -29,8 +30,10 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
 
   if (!file) return null
 
-  const isImg = isImageFile(file.messageType, file.fileName, file.fileUrl)
-  const isPdf = !isImg && isPdfFile(file.fileName, file.fileUrl)
+  const resolvedUrl = resolveFileUrl(file.fileUrl)
+  const downloadUrl = buildFileDownloadUrl(file.fileUrl, file.fileName)
+  const isImg = isImageFile(file.messageType, file.fileName, resolvedUrl)
+  const isPdf = !isImg && isPdfFile(file.fileName, resolvedUrl)
 
   const formatSize = (bytes?: number) => {
     if (!bytes || bytes <= 0) return ''
@@ -95,7 +98,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
             )}
 
             <a
-              href={file.fileUrl}
+              href={resolvedUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="px-3 py-1.5 rounded-lg bg-[#2e2e34] hover:bg-[#3a3a42] text-xs font-semibold text-gray-200 flex items-center gap-1.5 border border-[#45454d] transition-colors"
@@ -106,7 +109,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
             </a>
 
             <a
-              href={`${file.fileUrl}?download=true`}
+              href={downloadUrl}
               download={file.fileName || true}
               target="_blank"
               rel="noopener noreferrer"
@@ -131,14 +134,14 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
         <div className="flex-1 overflow-auto bg-[#141417] flex items-center justify-center p-4 min-h-[420px]">
           {isImg ? (
             <img
-              src={file.fileUrl}
+              src={resolvedUrl}
               alt={file.fileName || 'Xem trước hình ảnh'}
               style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
               className="max-h-[76vh] max-w-full rounded-xl object-contain transition-transform duration-150 shadow-xl"
             />
           ) : isPdf ? (
             <iframe
-              src={file.fileUrl}
+              src={resolvedUrl}
               title={file.fileName || 'Xem trước tài liệu PDF'}
               className="w-full h-[76vh] rounded-xl border border-[#323238] bg-white"
             />
@@ -152,7 +155,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ file, onClos
                 Định dạng tệp này không hỗ trợ xem trực tiếp trên trình duyệt. Nhấn nút Tải xuống để mở trên máy của bạn.
               </p>
               <a
-                href={`${file.fileUrl}?download=true`}
+                href={downloadUrl}
                 download={file.fileName || true}
                 target="_blank"
                 rel="noopener noreferrer"

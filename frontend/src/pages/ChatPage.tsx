@@ -26,7 +26,7 @@ import type { User } from '../types/auth'
 const MESSAGE_PAGE_SIZE = 30
 
 export const ChatPage: React.FC = () => {
-  const { user: currentUser, token } = useAuth()
+  const { user: currentUser, token, myStatus, updateMyStatus, syncMyStatusLocal } = useAuth()
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
@@ -38,9 +38,6 @@ export const ChatPage: React.FC = () => {
   const [isLoadingMedia, setIsLoadingMedia] = useState(false)
   const [groupMembers, setGroupMembers] = useState<ConversationMember[]>([])
   const [typingUsers, setTypingUsers] = useState<TypingEvent[]>([])
-  const [myStatus, setMyStatus] = useState<UserPresenceStatus>(
-    (currentUser?.status as UserPresenceStatus) || 'ONLINE'
-  )
   const [showMembersPanel, setShowMembersPanel] = useState(false)
   const [assetsDrawerTab, setAssetsDrawerTab] = useState<'PINNED' | 'MEDIA' | null>(null)
   const [previewFile, setPreviewFile] = useState<PreviewableFile | null>(null)
@@ -52,6 +49,7 @@ export const ChatPage: React.FC = () => {
   const [isSending, setIsSending] = useState(false)
   const [isLoadingConversations, setIsLoadingConversations] = useState(true)
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
+  const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({})
   const [toast, setToast] = useState<{ type: 'error' | 'success'; message: string } | null>(null)
 
   const showToast = useCallback((message: string, type: 'error' | 'success' = 'error') => {
@@ -87,6 +85,19 @@ export const ChatPage: React.FC = () => {
 
   const activeConversationIdRef = useRef<string | null>(null)
   activeConversationIdRef.current = activeConversation?.id || null
+  const conversationsRef = useRef<Conversation[]>([])
+  conversationsRef.current = conversations
+  const processedMessageIdsRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (!activeConversation?.id) return
+    setUnreadCounts((prev) => {
+      if (!prev[activeConversation.id]) return prev
+      const next = { ...prev }
+      delete next[activeConversation.id]
+      return next
+    })
+  }, [activeConversation?.id])
 
   // 2. Tải lịch sử tin nhắn (phân trang), tin nhắn đã ghim, tệp đã chia sẻ & thành viên
   useEffect(() => {
@@ -172,62 +183,101 @@ export const ChatPage: React.FC = () => {
     }
   }
 
-  // 3. Xử lý nhận tin nhắn mới từ WebSocket STOMP thời gian thực
-  const handleIncomingMessage = useCallback((newMsg: Message) => {
-    if (newMsg.conversationId === activeConversationIdRef.current) {
-      setMessages((prev) => {
-        if (prev.some((m) => m.id === newMsg.id)) return prev
-        return [...prev, newMsg]
-      })
-
-      if ((newMsg.messageType === 'IMAGE' || newMsg.messageType === 'FILE') && newMsg.fileUrl) {
-        setMediaItems((prev) => {
-          if (prev.some((item) => item.messageId === newMsg.id)) return prev
-          const mediaItem: ConversationMediaItem = {
-            messageId: newMsg.id,
-            conversationId: newMsg.conversationId,
-            senderId: newMsg.senderId,
-            senderName: newMsg.senderName,
-            senderAvatarUrl: newMsg.senderAvatarUrl,
-            messageType: newMsg.messageType as 'IMAGE' | 'FILE',
-            fileUrl: newMsg.fileUrl!,
-            fileName: newMsg.fileName || newMsg.content,
-            fileSize: newMsg.fileSize,
-            createdAt: newMsg.createdAt,
-          }
-          return [mediaItem, ...prev]
-        })
+  // 3. Xử lý nhận tin nhắn mới từ WebSocket STOMP thời gian thực (cả phòng đang mở & cuộc trò chuyện mới)
+  const handleIncomingMessage = useCallback(
+    (newMsg: Message) => {
+      const isFirstTimeSeeingMsg = !processedMessageIdsRef.current.has(newMsg.id)
+      if (isFirstTimeSeeingMsg) {
+        processedMessageIdsRef.current.add(newMsg.id)
       }
 
-      setTypingUsers((prev) => prev.filter((t) => t.userId !== newMsg.senderId))
-    }
+      if (newMsg.conversationId === activeConversationIdRef.current) {
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === newMsg.id)) return prev
+          return [...prev, newMsg]
+        })
 
-    const basePreview =
-      newMsg.messageType === 'IMAGE'
-        ? `📷 [Hình ảnh] ${newMsg.content}`
-        : newMsg.messageType === 'FILE'
-          ? `📎 [Tệp] ${newMsg.fileName || newMsg.content}`
-          : newMsg.content
-    const previewText = newMsg.important ? `❗ ${basePreview}` : basePreview
-
-    setConversations((prev) => {
-      const updated = prev.map((c) => {
-        if (c.id === newMsg.conversationId) {
-          return {
-            ...c,
-            lastMessageContent: previewText,
-            lastMessageAt: newMsg.createdAt,
-          }
+        if ((newMsg.messageType === 'IMAGE' || newMsg.messageType === 'FILE') && newMsg.fileUrl) {
+          setMediaItems((prev) => {
+            if (prev.some((item) => item.messageId === newMsg.id)) return prev
+            const mediaItem: ConversationMediaItem = {
+              messageId: newMsg.id,
+              conversationId: newMsg.conversationId,
+              senderId: newMsg.senderId,
+              senderName: newMsg.senderName,
+              senderAvatarUrl: newMsg.senderAvatarUrl,
+              messageType: newMsg.messageType as 'IMAGE' | 'FILE',
+              fileUrl: newMsg.fileUrl!,
+              fileName: newMsg.fileName || newMsg.content,
+              fileSize: newMsg.fileSize,
+              createdAt: newMsg.createdAt,
+            }
+            return [mediaItem, ...prev]
+          })
         }
-        return c
-      })
-      return updated.sort((a, b) => {
-        const timeA = new Date(a.lastMessageAt || 0).getTime()
-        const timeB = new Date(b.lastMessageAt || 0).getTime()
-        return timeB - timeA
-      })
-    })
-  }, [])
+
+        setTypingUsers((prev) => prev.filter((t) => t.userId !== newMsg.senderId))
+      } else if (isFirstTimeSeeingMsg && newMsg.senderId !== currentUser?.id) {
+        setUnreadCounts((prev) => ({
+          ...prev,
+          [newMsg.conversationId]: (prev[newMsg.conversationId] || 0) + 1,
+        }))
+      }
+
+      const basePreview =
+        newMsg.messageType === 'IMAGE'
+          ? `📷 [Hình ảnh] ${newMsg.content}`
+          : newMsg.messageType === 'FILE'
+            ? `📎 [Tệp] ${newMsg.fileName || newMsg.content}`
+            : newMsg.content
+      const previewText = newMsg.important ? `❗ ${basePreview}` : basePreview
+
+      const alreadyInList = conversationsRef.current.some((c) => c.id === newMsg.conversationId)
+
+      if (alreadyInList) {
+        setConversations((prev) => {
+          const updated = prev.map((c) => {
+            if (c.id === newMsg.conversationId) {
+              return {
+                ...c,
+                lastMessageContent: previewText,
+                lastMessageAt: newMsg.createdAt,
+              }
+            }
+            return c
+          })
+          return updated.sort((a, b) => {
+            const timeA = new Date(a.lastMessageAt || 0).getTime()
+            const timeB = new Date(b.lastMessageAt || 0).getTime()
+            return timeB - timeA
+          })
+        })
+      } else if (isFirstTimeSeeingMsg) {
+        // Nếu là tin nhắn đầu tiên từ một người chưa từng trò chuyện trước đó (chưa có trong sidebar),
+        // tự động tải ngay thông tin hội thoại cá nhân hóa và hiển thị tức thì không cần F5!
+        chatService
+          .getConversationDetail(newMsg.conversationId)
+          .then((fetchedConv) => {
+            setConversations((prev) => {
+              const exists = prev.some((c) => c.id === fetchedConv.id)
+              const merged = exists
+                ? prev.map((c) => (c.id === fetchedConv.id ? fetchedConv : c))
+                : [fetchedConv, ...prev]
+              return merged.sort((a, b) => {
+                const timeA = new Date(a.lastMessageAt || 0).getTime()
+                const timeB = new Date(b.lastMessageAt || 0).getTime()
+                return timeB - timeA
+              })
+            })
+            if (!activeConversationIdRef.current) {
+              setActiveConversation(fetchedConv)
+            }
+          })
+          .catch(() => {})
+      }
+    },
+    [currentUser?.id]
+  )
 
   // 4. Xử lý nhận sự kiện Typing Indicator thời gian thực
   const handleTypingEvent = useCallback((event: TypingEvent) => {
@@ -242,35 +292,46 @@ export const ChatPage: React.FC = () => {
   }, [])
 
   // 5. Xử lý nhận sự kiện Presence (Online/Offline/Busy/Away) thời gian thực
-  const handlePresenceEvent = useCallback((event: PresenceEvent) => {
-    if (!event || !event.userId) return
+  const handlePresenceEvent = useCallback(
+    (event: PresenceEvent) => {
+      if (!event || !event.userId) return
 
-    setConversations((prev) =>
-      prev.map((c) => {
-        if (c.otherUser && c.otherUser.id === event.userId) {
+      if (currentUser?.id && event.userId === currentUser.id) {
+        syncMyStatusLocal(event.status)
+      }
+
+      setConversations((prev) =>
+        prev.map((c) => {
+          if (c.otherUser && c.otherUser.id === event.userId) {
+            return {
+              ...c,
+              otherUser: { ...c.otherUser, status: event.status },
+            }
+          }
+          return c
+        })
+      )
+
+      setActiveConversation((prev) => {
+        if (prev && prev.otherUser && prev.otherUser.id === event.userId) {
           return {
-            ...c,
-            otherUser: { ...c.otherUser, status: event.status },
+            ...prev,
+            otherUser: { ...prev.otherUser, status: event.status },
           }
         }
-        return c
+        return prev
       })
-    )
 
-    setActiveConversation((prev) => {
-      if (prev && prev.otherUser && prev.otherUser.id === event.userId) {
-        return {
-          ...prev,
-          otherUser: { ...prev.otherUser, status: event.status },
-        }
-      }
-      return prev
-    })
+      setGroupMembers((prev) =>
+        prev.map((m) => (m.userId === event.userId ? { ...m, status: event.status } : m))
+      )
 
-    setGroupMembers((prev) =>
-      prev.map((m) => (m.userId === event.userId ? { ...m, status: event.status } : m))
-    )
-  }, [])
+      setSearchResults((prev) =>
+        prev.map((u) => (u.id === event.userId ? { ...u, status: event.status } : u))
+      )
+    },
+    [currentUser?.id, syncMyStatusLocal]
+  )
 
   // 6. Xử lý khi được mời vào nhóm mới hoặc thông tin nhóm cập nhật theo thời gian thực
   const handleConversationUpdate = useCallback((updatedConv: Conversation) => {
@@ -288,6 +349,13 @@ export const ChatPage: React.FC = () => {
     })
 
     if (updatedConv.id === activeConversationIdRef.current) {
+      setActiveConversation(updatedConv)
+      if (updatedConv.members) {
+        setGroupMembers(updatedConv.members)
+      }
+    } else if (!activeConversationIdRef.current) {
+      // Nếu người nhận chưa mở cuộc hội thoại nào (vd: tài khoản mới hoàn toàn),
+      // tự động mở luôn cuộc trò chuyện vừa được nhắn tới để thấy tin nhắn ngay!
       setActiveConversation(updatedConv)
       if (updatedConv.members) {
         setGroupMembers(updatedConv.members)
@@ -351,14 +419,9 @@ export const ChatPage: React.FC = () => {
     [activeConversation, sendTypingSignal]
   )
 
-  // Đổi trạng thái hoạt động cá nhân
+  // Đổi trạng thái hoạt động cá nhân (đồng bộ thống nhất với TopHeader & AuthContext)
   const handleChangeMyStatus = async (status: UserPresenceStatus) => {
-    setMyStatus(status)
-    try {
-      await chatService.updateMyStatus(status)
-    } catch (err) {
-      console.error('Không thể cập nhật trạng thái:', err)
-    }
+    await updateMyStatus(status)
   }
 
   // Gửi tin nhắn mới (hỗ trợ đính kèm hình ảnh / file, gắn cờ Quan trọng & trả lời trích dẫn Reply)
@@ -392,9 +455,11 @@ export const ChatPage: React.FC = () => {
         })
         handleIncomingMessage(sentMsg)
       }
-      } catch (err) {
+      } catch (err: any) {
       console.error('Lỗi gửi tin nhắn:', err)
-      showToast('Không thể gửi tin nhắn. Vui lòng thử lại.')
+      const detail = err?.response?.data?.message || err?.message || 'Không thể gửi tin nhắn. Vui lòng thử lại.'
+      showToast(detail)
+      throw err
     } finally {
       setIsSending(false)
     }
@@ -580,6 +645,7 @@ export const ChatPage: React.FC = () => {
         <ChatSidebar
           conversations={conversations}
           activeConversationId={activeConversation?.id || null}
+          unreadCounts={unreadCounts}
           isLoadingConversations={isLoadingConversations}
           onSelectConversation={(conv) => {
             setActiveConversation(conv)

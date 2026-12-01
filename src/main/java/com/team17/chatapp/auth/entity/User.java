@@ -45,6 +45,15 @@ public class User extends BaseEntity implements UserDetails {
     private UserStatus status = UserStatus.OFFLINE;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "preferred_status", length = 20)
+    @Builder.Default
+    private UserStatus preferredStatus = UserStatus.ONLINE;
+
+    public UserStatus getEffectivePreferredStatus() {
+        return preferredStatus != null ? preferredStatus : UserStatus.ONLINE;
+    }
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 20)
     @Builder.Default
     private Role role = Role.ROLE_USER;

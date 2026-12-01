@@ -106,5 +106,11 @@ public class WebSocketEventListener {
         String username = (user != null) ? user.getName() : "Anonymous";
         log.debug("📡 [WebSocket SUBSCRIBE] User '{}' (session: '{}') đã subscribe vào kênh: '{}'",
                 username, sessionId, destination);
+
+        // Ngay khi client hoàn tất SUBSCRIBE /topic/presence, đồng bộ và broadcast lại trạng thái hiện tại
+        // để tránh race-condition lỡ mất bản tin ONLINE lúc mới bắt tay CONNECT.
+        if ("/topic/presence".equals(destination) && user != null && user.getName() != null) {
+            presenceService.handleUserConnected(user.getName());
+        }
     }
 }
