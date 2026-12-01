@@ -80,6 +80,9 @@ public class ConversationController {
     ) {
         User currentUser = getAuthenticatedUser(authentication);
         ConversationDto conversation = chatService.getOrCreateDirectConversation(currentUser.getId(), request.getTargetUserId());
+        if (conversation != null && conversation.getId() != null) {
+            notifyConversationParticipants(conversation.getId(), currentUser.getId(), null);
+        }
         return ResponseEntity.ok(ApiResponse.success("Mở cuộc trò chuyện 1-1 thành công", conversation));
     }
 
@@ -270,8 +273,11 @@ public class ConversationController {
         User currentUser = getAuthenticatedUser(authentication);
         MessageDto messageDto = chatService.saveMessage(conversationId, currentUser.getId(), request);
 
-        // Broadcast thời gian thực qua kênh STOMP WebSocket
+        // Broadcast thời gian thực qua kênh STOMP WebSocket của phòng chat
         messagingTemplate.convertAndSend("/topic/chat/" + conversationId, messageDto);
+        // Đồng thời đẩy cập nhật hội thoại & tin nhắn tới kênh riêng của từng thành viên
+        // (giúp người nhận chưa mở cuộc trò chuyện đó hoặc lần đầu nhắn tin thấy ngay lập tức không cần F5)
+        notifyConversationParticipants(conversationId, currentUser.getId(), messageDto);
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Gửi tin nhắn thành công", messageDto));
@@ -325,6 +331,33 @@ public class ConversationController {
         User currentUser = getAuthenticatedUser(authentication);
         List<UserDto> users = chatService.searchUsers(query, currentUser.getId());
         return ResponseEntity.ok(ApiResponse.success(users));
+    }
+
+    private void notifyConversationParticipants(UUID conversationId, UUID requesterId, MessageDto newMessage) {
+        List<ConversationMemberDto> members = chatService.getConversationMembers(conversationId, requesterId);
+        if (members == null || members.isEmpty()) {
+            return;
+        }
+        for (ConversationMemberDto member : members) {
+            if (member.getEmail() == null || member.getEmail().isBlank()) {
+                continue;
+            }
+            ConversationDto personalizedConv = chatService.getConversationById(conversationId, member.getUserId());
+            if (personalizedConv != null) {
+                messagingTemplate.convertAndSendToUser(
+                        member.getEmail(),
+                        "/queue/conversations",
+                        personalizedConv
+                );
+            }
+            if (newMessage != null) {
+                messagingTemplate.convertAndSendToUser(
+                        member.getEmail(),
+                        "/queue/messages",
+                        newMessage
+                );
+            }
+        }
     }
 
     private void notifyGroupMembers(ConversationDto conversation) {

@@ -28,7 +28,7 @@ public class PresenceServiceImpl implements PresenceService {
     private final UserRepository userRepository;
     private final SimpMessagingTemplate messagingTemplate;
 
-    // In-memory presence cache: userId -> UserStatus
+    // In-memory presence cache: userId -> UserStatus thực tế đang hiển thị
     private final ConcurrentHashMap<UUID, UserStatus> presenceCache = new ConcurrentHashMap<>();
 
     @Override
@@ -37,6 +37,9 @@ public class PresenceServiceImpl implements PresenceService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new AppException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
 
+        // Lưu bền vững lựa chọn trạng thái mong muốn của người dùng vào Database
+        // (giữ nguyên qua F5 reload, đăng xuất/đăng nhập lại và khởi động lại server)
+        user.setPreferredStatus(status);
         user.setStatus(status);
         User savedUser = userRepository.save(user);
         presenceCache.put(userId, status);
@@ -44,7 +47,7 @@ public class PresenceServiceImpl implements PresenceService {
         PresenceEventDto event = PresenceEventDto.from(savedUser);
         messagingTemplate.convertAndSend("/topic/presence", event);
 
-        log.info("Đã cập nhật và broadcast trạng thái người dùng {} ({}) -> {}",
+        log.info("Đã cập nhật và lưu bền vững trạng thái người dùng {} ({}) -> {}",
                 savedUser.getEmail(), userId, status);
         return event;
     }
@@ -61,17 +64,16 @@ public class PresenceServiceImpl implements PresenceService {
         }
 
         User user = userOpt.get();
-        UserStatus currentCached = presenceCache.get(user.getId());
-        // Nếu người dùng chưa đặt BUSY hoặc AWAY thủ công thì chuyển sang ONLINE
-        UserStatus targetStatus = (currentCached == UserStatus.BUSY || currentCached == UserStatus.AWAY)
-                ? currentCached
-                : UserStatus.ONLINE;
+        // Khôi phục đúng trạng thái mà người dùng đã cài đặt (ONLINE, BUSY, AWAY hoặc ẩn mặt OFFLINE)
+        UserStatus targetStatus = user.getEffectivePreferredStatus();
 
-        user.setStatus(targetStatus);
-        User savedUser = userRepository.save(user);
+        if (user.getStatus() != targetStatus) {
+            user.setStatus(targetStatus);
+            user = userRepository.save(user);
+        }
         presenceCache.put(user.getId(), targetStatus);
 
-        PresenceEventDto event = PresenceEventDto.from(savedUser);
+        PresenceEventDto event = PresenceEventDto.from(user);
         messagingTemplate.convertAndSend("/topic/presence", event);
         return event;
     }
@@ -88,6 +90,8 @@ public class PresenceServiceImpl implements PresenceService {
         }
 
         User user = userOpt.get();
+        // Chỉ chuyển trạng thái hiển thị tạm thời sang OFFLINE khi đóng toàn bộ kết nối;
+        // TUYỆT ĐỐI giữ nguyên user.preferredStatus để khôi phục khi reload trang hoặc đăng nhập lại!
         user.setStatus(UserStatus.OFFLINE);
         User savedUser = userRepository.save(user);
         presenceCache.put(user.getId(), UserStatus.OFFLINE);

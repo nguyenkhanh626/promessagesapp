@@ -8,6 +8,7 @@ import {
   FileText,
   FolderOpen,
   Image as ImageIcon,
+  Loader2,
   MessageSquare,
   MoreVertical,
   PanelLeft,
@@ -27,6 +28,7 @@ import {
 import type { Conversation, Message, TypingEvent, UserPresenceStatus } from '../../types/chat'
 import type { User } from '../../types/auth'
 import { useCall } from '../../context/CallContext'
+import { buildFileDownloadUrl, resolveFileUrl } from '../../config/runtimeConfig'
 import { apiClient } from '../../services/apiClient'
 import { aiService } from '../../services/aiService'
 import { chatService } from '../../services/chatService'
@@ -37,6 +39,7 @@ import { SmartReplyBar } from './SmartReplyBar'
 import { isPdfFile, type PreviewableFile } from './FilePreviewModal'
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const
+const MAX_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024 // 25MB
 
 interface AiChatMessage {
   id: string
@@ -102,6 +105,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [replyingTo, setReplyingTo] = useState<Message | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null)
+  const [fileError, setFileError] = useState<string | null>(null)
+  const [isDraggingFile, setIsDraggingFile] = useState(false)
+  const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({})
   const [aiMessages, setAiMessages] = useState<AiChatMessage[]>([])
   const [aiError, setAiError] = useState<string | null>(null)
   const [isAiSending, setIsAiSending] = useState(false)
@@ -209,6 +215,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     setSmartReplyError(null)
     setSelectedFile(null)
     setFilePreviewUrl(null)
+    setFileError(null)
+    setIsDraggingFile(false)
     setInputText('')
     setIsImportant(false)
     setReplyingTo(null)
@@ -300,9 +308,20 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     }, 3000)
   }
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+  const attachValidatedFile = (file: File) => {
+    setFileError(null)
+    if (file.size === 0) {
+      setFileError('Tệp đã chọn đang trống (0 B), không thể gửi.')
+      return
+    }
+    if (file.size > MAX_UPLOAD_SIZE_BYTES) {
+      setFileError(`Tệp "${file.name}" vượt quá giới hạn 25MB cho phép.`)
+      return
+    }
+
+    if (filePreviewUrl) {
+      URL.revokeObjectURL(filePreviewUrl)
+    }
 
     setSelectedFile(file)
     if (file.type.startsWith('image/')) {
@@ -311,7 +330,49 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     } else {
       setFilePreviewUrl(null)
     }
+  }
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    attachValidatedFile(file)
     e.target.value = ''
+  }
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const items = e.clipboardData?.items
+    if (!items) return
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]
+      if (item.kind === 'file') {
+        const pastedFile = item.getAsFile()
+        if (pastedFile) {
+          e.preventDefault()
+          attachValidatedFile(pastedFile)
+          break
+        }
+      }
+    }
+  }
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!e.dataTransfer?.types?.includes('Files')) return
+    e.preventDefault()
+    setIsDraggingFile(true)
+  }
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return
+    setIsDraggingFile(false)
+  }
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    setIsDraggingFile(false)
+    const droppedFile = e.dataTransfer?.files?.[0]
+    if (droppedFile) {
+      attachValidatedFile(droppedFile)
+    }
   }
 
   const clearSelectedFile = () => {
@@ -320,6 +381,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     }
     setSelectedFile(null)
     setFilePreviewUrl(null)
+    setFileError(null)
   }
 
   const handleRequestSmartReplies = async () => {
@@ -406,12 +468,16 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
     const importantFlag = isImportant
     const replyToId = replyingTo?.id
-    setInputText('')
-    setIsImportant(false)
-    setReplyingTo(null)
-    clearSelectedFile()
 
-    await onSendMessage(textToSend, fileToSend, importantFlag, replyToId)
+    try {
+      await onSendMessage(textToSend, fileToSend, importantFlag, replyToId)
+      setInputText('')
+      setIsImportant(false)
+      setReplyingTo(null)
+      clearSelectedFile()
+    } catch {
+      // Giữ nguyên nội dung và tệp đính kèm để người dùng có thể gửi lại khi có lỗi mạng/dung lượng
+    }
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -521,7 +587,19 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const activeTypers = typingUsers.filter((t) => t.userId !== currentUser?.id && t.typing)
 
   return (
-    <div className="flex-1 h-full flex flex-col bg-[#181818] text-white min-w-0">
+    <div
+      className="relative flex-1 h-full flex flex-col bg-[#181818] text-white min-w-0"
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {isDraggingFile && (
+        <div className="pointer-events-none absolute inset-3 z-40 rounded-2xl border-2 border-dashed border-[#7f85f5] bg-[#5B5FC7]/15 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2 text-white">
+          <Paperclip size={32} className="text-[#a5a9ff]" />
+          <p className="text-sm font-bold">Thả hình ảnh hoặc tệp tài liệu vào đây để đính kèm</p>
+          <p className="text-xs text-gray-300">Tối đa 25MB mỗi tệp</p>
+        </div>
+      )}
       {/* Header cuộc trò chuyện */}
       <header className="h-16 px-3 sm:px-6 border-b border-[#383838] bg-[#201f1f] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -1042,19 +1120,30 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                     {/* Render Hình ảnh đính kèm */}
                     {isImage && (
                       <div className="mb-2 overflow-hidden rounded-xl border border-white/10 bg-black/20">
-                        <img
-                          src={msg.fileUrl}
-                          alt={msg.fileName || msg.content}
-                          onClick={() =>
-                            onPreviewFile?.({
-                              fileUrl: msg.fileUrl!,
-                              fileName: msg.fileName || msg.content,
-                              messageType: 'IMAGE',
-                              fileSize: msg.fileSize,
-                            })
-                          }
-                          className="max-h-72 w-auto object-contain cursor-pointer hover:opacity-95 transition-opacity"
-                        />
+                        {failedImageIds[msg.id] ? (
+                          <div className="flex items-center gap-2 px-3 py-2.5 text-xs text-gray-300">
+                            <ImageIcon size={16} className="shrink-0 opacity-75" />
+                            <span className="truncate">{msg.fileName || msg.content || 'Không thể tải hình ảnh'}</span>
+                          </div>
+                        ) : (
+                          <img
+                            src={resolveFileUrl(msg.fileUrl)}
+                            alt={msg.fileName || msg.content}
+                            loading="lazy"
+                            onError={() =>
+                              setFailedImageIds((prev) => ({ ...prev, [msg.id]: true }))
+                            }
+                            onClick={() =>
+                              onPreviewFile?.({
+                                fileUrl: resolveFileUrl(msg.fileUrl),
+                                fileName: msg.fileName || msg.content,
+                                messageType: 'IMAGE',
+                                fileSize: msg.fileSize,
+                              })
+                            }
+                            className="max-h-72 w-auto object-contain cursor-pointer hover:opacity-95 transition-opacity"
+                          />
+                        )}
                       </div>
                     )}
 
@@ -1088,7 +1177,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                               type="button"
                               onClick={() =>
                                 onPreviewFile({
-                                  fileUrl: msg.fileUrl!,
+                                  fileUrl: resolveFileUrl(msg.fileUrl),
                                   fileName: msg.fileName || msg.content,
                                   messageType: 'FILE',
                                   fileSize: msg.fileSize,
@@ -1101,7 +1190,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                             </button>
                           )}
                           <a
-                            href={`${msg.fileUrl}?download=true`}
+                            href={buildFileDownloadUrl(msg.fileUrl, msg.fileName)}
                             download={msg.fileName || true}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -1243,6 +1332,24 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         </div>
       )}
 
+      {/* Cảnh báo lỗi chọn tệp (quá 25MB hoặc tệp rỗng) */}
+      {fileError && (
+        <div className="px-4 py-2 bg-red-950/60 border-t border-red-500/40 flex items-center justify-between gap-3 text-xs text-red-200">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle size={15} className="text-red-400 shrink-0" />
+            <span className="truncate">{fileError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFileError(null)}
+            className="p-1 text-red-300 hover:text-white shrink-0"
+            title="Đóng cảnh báo"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       {/* Thanh xem trước File/Ảnh đã chọn trước khi gửi */}
       {selectedFile && (
         <div className="px-4 py-2.5 bg-[#252525] border-t border-[#383838] flex items-center justify-between">
@@ -1320,6 +1427,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               value={inputText}
               onChange={handleInputChange}
               onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
               placeholder={
                 selectedFile
                   ? 'Thêm chú thích cho tệp đính kèm (Enter để gửi)...'
@@ -1385,7 +1493,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             className="h-10 w-10 rounded-xl bg-[#5B5FC7] hover:bg-[#4f52b2] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-md active:scale-95 shrink-0"
             title="Gửi tin nhắn (Enter)"
           >
-            <Send size={18} />
+            {isSending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
           </button>
         </form>
       </div>

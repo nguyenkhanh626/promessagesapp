@@ -87,6 +87,8 @@ html[data-theme='light'] .teams-theme-scope .bg-\[\#181818\] {
   background-color: #ffffff;
 }
 
+html[data-theme='light'] .teams-theme-scope .bg-\[\#1b1b1b\],
+html[data-theme='light'] .teams-theme-scope .bg-\[\#1b1b20\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#1c1c1e\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#1a1a1a\],
 html[data-theme='light'] .teams-theme-scope .bg-\[\#1e1e1e\],

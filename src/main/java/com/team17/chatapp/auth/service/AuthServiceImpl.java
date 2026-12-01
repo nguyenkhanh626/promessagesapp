@@ -8,10 +8,12 @@ import com.team17.chatapp.auth.entity.Role;
 import com.team17.chatapp.auth.entity.User;
 import com.team17.chatapp.auth.entity.UserStatus;
 import com.team17.chatapp.auth.repository.UserRepository;
+import com.team17.chatapp.chat.service.PresenceService;
 import com.team17.chatapp.exception.AppException;
 import com.team17.chatapp.security.JwtTokenProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -30,6 +32,9 @@ public class AuthServiceImpl implements AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final AuthenticationManager authenticationManager;
 
+    @Autowired(required = false)
+    private PresenceService presenceService;
+
     @Override
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -41,8 +46,8 @@ public class AuthServiceImpl implements AuthService {
 
         String avatarUrl = request.getAvatarUrl();
         if (avatarUrl == null || avatarUrl.isBlank()) {
-            avatarUrl = "https://ui-avatars.com/api/?name=" + 
-                    request.getDisplayName().replace(" ", "+") + 
+            avatarUrl = "https://ui-avatars.com/api/?name=" +
+                    request.getDisplayName().replace(" ", "+") +
                     "&background=5B5FC7&color=fff&bold=true";
         }
 
@@ -52,10 +57,14 @@ public class AuthServiceImpl implements AuthService {
                 .displayName(request.getDisplayName().trim())
                 .avatarUrl(avatarUrl)
                 .status(UserStatus.ONLINE)
+                .preferredStatus(UserStatus.ONLINE)
                 .role(Role.ROLE_USER)
                 .build();
 
         User savedUser = userRepository.save(user);
+        if (presenceService != null && savedUser.getId() != null) {
+            presenceService.handleUserConnected(savedUser.getEmail());
+        }
         log.info("Đăng ký người dùng mới thành công: {} ({})", savedUser.getEmail(), savedUser.getId());
 
         String token = jwtTokenProvider.generateToken(savedUser);
@@ -77,11 +86,19 @@ public class AuthServiceImpl implements AuthService {
                 new UsernamePasswordAuthenticationToken(normalizedEmail, request.getPassword())
         );
 
-        User user = (User) authentication.getPrincipal();
-        user.setStatus(UserStatus.ONLINE);
+        User principalUser = (User) authentication.getPrincipal();
+        User user = userRepository.findByEmail(normalizedEmail).orElse(principalUser);
+
+        // Khôi phục đúng cài đặt trạng thái mà người dùng đã chọn trước đó (ONLINE, BUSY, AWAY, hoặc OFFLINE)
+        UserStatus restoredStatus = user.getEffectivePreferredStatus();
+        user.setStatus(restoredStatus);
         userRepository.save(user);
 
-        log.info("Người dùng đăng nhập thành công: {}", user.getEmail());
+        if (presenceService != null) {
+            presenceService.handleUserConnected(user.getEmail());
+        }
+
+        log.info("Người dùng đăng nhập thành công: {} (trạng thái khôi phục: {})", user.getEmail(), restoredStatus);
 
         String token = jwtTokenProvider.generateToken(user);
 
@@ -94,12 +111,21 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public UserDto getCurrentUser(String email) {
         User user = userRepository.findByEmail(email.trim().toLowerCase())
                 .orElseThrow(() -> new AppException("Không tìm thấy thông tin người dùng", HttpStatus.NOT_FOUND));
 
-        return UserDto.from(user);
+        // Khi người dùng reload trang (gọi /api/auth/me), trả về đúng cài đặt trạng thái ưu tiên đã lưu
+        UserStatus restoredStatus = user.getEffectivePreferredStatus();
+        if (user.getStatus() != restoredStatus) {
+            user.setStatus(restoredStatus);
+            userRepository.save(user);
+        }
+
+        UserDto dto = UserDto.from(user);
+        dto.setStatus(restoredStatus);
+        return dto;
     }
 
     @Override
@@ -107,11 +133,15 @@ public class AuthServiceImpl implements AuthService {
     public void logout(String email) {
         if (email != null && !email.isBlank()) {
             userRepository.findByEmail(email.trim().toLowerCase()).ifPresent(user -> {
+                // Giữ nguyên user.preferredStatus, chỉ chuyển hiển thị tạm thời sang OFFLINE khi đăng xuất
                 user.setStatus(UserStatus.OFFLINE);
                 userRepository.save(user);
-                log.info("Người dùng đăng xuất, cập nhật trạng thái OFFLINE: {}", email);
+                if (presenceService != null) {
+                    presenceService.handleUserDisconnected(user.getEmail());
+                }
+                log.info("Người dùng đăng xuất (giữ cài đặt preferredStatus={}): {}",
+                        user.getEffectivePreferredStatus(), email);
             });
         }
     }
 }
-

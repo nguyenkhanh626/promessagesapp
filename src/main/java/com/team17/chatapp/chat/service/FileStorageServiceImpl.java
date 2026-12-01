@@ -57,21 +57,28 @@ public class FileStorageServiceImpl implements FileStorageService {
         String rawFileName = file.getOriginalFilename();
         String originalFileName = StringUtils.cleanPath(rawFileName != null ? rawFileName : "attachment");
 
-        if (originalFileName.contains("..")) {
+        if (originalFileName.contains("..") || originalFileName.contains("/") || originalFileName.contains("\\")) {
             throw new AppException("Tên tệp chứa ký tự đường dẫn không hợp lệ: " + originalFileName, HttpStatus.BAD_REQUEST);
         }
 
         String sanitizedName = originalFileName.replaceAll("[^a-zA-Z0-9._\\-]", "_");
+        if (sanitizedName.isBlank()) {
+            sanitizedName = "attachment";
+        }
         String storedFileName = UUID.randomUUID() + "_" + sanitizedName;
 
         try {
             Files.createDirectories(this.fileStorageLocation);
-            Path targetLocation = this.fileStorageLocation.resolve(storedFileName);
+            Path targetLocation = this.fileStorageLocation.resolve(storedFileName).normalize();
+            if (!targetLocation.startsWith(this.fileStorageLocation)) {
+                throw new AppException("Đường dẫn lưu trữ tệp không hợp lệ", HttpStatus.BAD_REQUEST);
+            }
             Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
 
-            String contentType = file.getContentType();
-            if (contentType == null || contentType.isBlank()) {
-                contentType = determineContentType(originalFileName);
+            String contentType = determineContentType(originalFileName);
+            String reportedType = file.getContentType();
+            if ("application/octet-stream".equals(contentType) && reportedType != null && !reportedType.isBlank()) {
+                contentType = reportedType;
             }
 
             MessageType messageType = isImageFile(contentType, originalFileName) ? MessageType.IMAGE : MessageType.FILE;
@@ -97,10 +104,13 @@ public class FileStorageServiceImpl implements FileStorageService {
     @Override
     public Resource loadFileAsResource(String fileName) {
         try {
-            if (fileName.contains("..")) {
+            if (fileName == null || fileName.isBlank() || fileName.contains("..") || fileName.contains("/") || fileName.contains("\\")) {
                 throw new AppException("Tên tệp không hợp lệ", HttpStatus.BAD_REQUEST);
             }
             Path filePath = this.fileStorageLocation.resolve(fileName).normalize();
+            if (!filePath.startsWith(this.fileStorageLocation)) {
+                throw new AppException("Tên tệp không hợp lệ", HttpStatus.BAD_REQUEST);
+            }
             Resource resource = new UrlResource(filePath.toUri());
             if (resource.exists() && resource.isReadable()) {
                 return resource;
@@ -114,6 +124,37 @@ public class FileStorageServiceImpl implements FileStorageService {
 
     @Override
     public String determineContentType(String fileName) {
+        String ext = getExtension(fileName);
+        String mapped = switch (ext) {
+            case "png" -> "image/png";
+            case "jpg", "jpeg" -> "image/jpeg";
+            case "gif" -> "image/gif";
+            case "webp" -> "image/webp";
+            case "svg" -> "image/svg+xml";
+            case "bmp" -> "image/bmp";
+            case "pdf" -> "application/pdf";
+            case "txt", "md", "log" -> "text/plain; charset=UTF-8";
+            case "csv" -> "text/csv; charset=UTF-8";
+            case "json" -> "application/json";
+            case "zip" -> "application/zip";
+            case "rar" -> "application/vnd.rar";
+            case "7z" -> "application/x-7z-compressed";
+            case "doc" -> "application/msword";
+            case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "xls" -> "application/vnd.ms-excel";
+            case "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            case "ppt" -> "application/vnd.ms-powerpoint";
+            case "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+            case "mp4" -> "video/mp4";
+            case "webm" -> "video/webm";
+            case "mp3" -> "audio/mpeg";
+            case "wav" -> "audio/wav";
+            default -> null;
+        };
+        if (mapped != null) {
+            return mapped;
+        }
+
         try {
             Path filePath = this.fileStorageLocation.resolve(fileName).normalize();
             String detected = Files.probeContentType(filePath);
@@ -123,26 +164,15 @@ public class FileStorageServiceImpl implements FileStorageService {
         } catch (IOException ignored) {
         }
 
-        String ext = getExtension(fileName);
-        return switch (ext) {
-            case "png" -> "image/png";
-            case "jpg", "jpeg" -> "image/jpeg";
-            case "gif" -> "image/gif";
-            case "webp" -> "image/webp";
-            case "svg" -> "image/svg+xml";
-            case "pdf" -> "application/pdf";
-            case "txt" -> "text/plain";
-            case "zip" -> "application/zip";
-            default -> "application/octet-stream";
-        };
+        return "application/octet-stream";
     }
 
     private boolean isImageFile(String contentType, String fileName) {
-        if (contentType != null && contentType.toLowerCase().startsWith("image/")) {
+        String ext = getExtension(fileName);
+        if (IMAGE_EXTENSIONS.contains(ext)) {
             return true;
         }
-        String ext = getExtension(fileName);
-        return IMAGE_EXTENSIONS.contains(ext);
+        return contentType != null && contentType.toLowerCase().startsWith("image/");
     }
 
     private String getExtension(String fileName) {

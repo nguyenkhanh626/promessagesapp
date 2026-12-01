@@ -7,6 +7,7 @@ import { STATUS_CONFIG } from './UserDirectoryModal'
 interface ChatSidebarProps {
   conversations: Conversation[]
   activeConversationId: string | null
+  unreadCounts?: Record<string, number>
   isLoadingConversations?: boolean
   onSelectConversation: (conversation: Conversation) => void
   onStartDirectChat: (targetUser: User) => void
@@ -23,6 +24,7 @@ interface ChatSidebarProps {
 export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   conversations,
   activeConversationId,
+  unreadCounts = {},
   isLoadingConversations = false,
   onSelectConversation,
   onStartDirectChat,
@@ -281,6 +283,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             const isGroup = conv.type === 'GROUP'
             const otherStatus = (conv.otherUser?.status as UserPresenceStatus) || 'OFFLINE'
             const statusDotColor = STATUS_CONFIG[otherStatus]?.dotColor || 'bg-gray-500'
+            const unreadCount = isActive ? 0 : unreadCounts[conv.id] || 0
 
             return (
               <button
@@ -333,9 +336,20 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       {formatTime(conv.lastMessageAt)}
                     </span>
                   </div>
-                  <p className="text-xs text-gray-400 truncate">
-                    {conv.lastMessageContent || 'Bắt đầu cuộc trò chuyện'}
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p
+                      className={`text-xs truncate ${
+                        unreadCount > 0 ? 'font-bold text-white' : 'text-gray-400'
+                      }`}
+                    >
+                      {conv.lastMessageContent || 'Bắt đầu cuộc trò chuyện'}
+                    </p>
+                    {unreadCount > 0 && (
+                      <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#5B5FC7] text-[10px] font-bold text-white flex items-center justify-center shrink-0">
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </button>
             )
