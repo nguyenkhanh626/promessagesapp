@@ -3,39 +3,28 @@ import { ChevronDown, CircleHelp, Search, UserRound, LogOut, Moon, Sun } from 'l
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
-import { chatService } from '../services/chatService'
 import type { UserPresenceStatus } from '../types/chat'
 
-type PresenceStatus = 'Đang hoạt động' | 'Bận' | 'Tạm vắng' | 'Ngoại tuyến'
-
-const presenceStatuses: PresenceStatus[] = [
-  'Đang hoạt động',
-  'Bận',
-  'Tạm vắng',
-  'Ngoại tuyến',
+const STATUS_OPTIONS: { key: UserPresenceStatus; label: string; dotClass: string }[] = [
+  { key: 'ONLINE', label: 'Đang hoạt động', dotClass: 'online' },
+  { key: 'BUSY', label: 'Đang bận', dotClass: 'busy' },
+  { key: 'AWAY', label: 'Tạm vắng', dotClass: 'away' },
+  { key: 'OFFLINE', label: 'Ngoại tuyến', dotClass: 'offline' },
 ]
 
-const statusClass: Record<PresenceStatus, string> = {
-  'Đang hoạt động': 'online',
-  Bận: 'busy',
-  'Tạm vắng': 'away',
-  'Ngoại tuyến': 'offline',
-}
-
-const statusToApi: Record<PresenceStatus, UserPresenceStatus> = {
-  'Đang hoạt động': 'ONLINE',
-  Bận: 'BUSY',
-  'Tạm vắng': 'AWAY',
-  'Ngoại tuyến': 'OFFLINE',
+const STATUS_DOT_CLASS: Record<UserPresenceStatus, string> = {
+  ONLINE: 'online',
+  BUSY: 'busy',
+  AWAY: 'away',
+  OFFLINE: 'offline',
 }
 
 export function TopHeader() {
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false)
-  const [status, setStatus] = useState<PresenceStatus>('Đang hoạt động')
   const searchRef = useRef<HTMLInputElement>(null)
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
-  const { user, logout } = useAuth()
+  const { user, myStatus, updateMyStatus, logout } = useAuth()
   const { isDark, toggleTheme } = useTheme()
 
   useEffect(() => {
@@ -70,15 +59,7 @@ export function TopHeader() {
   }, [])
 
   const initial = user?.displayName ? user.displayName.charAt(0).toUpperCase() : 'U'
-
-  const handleSelectStatus = async (option: PresenceStatus) => {
-    setStatus(option)
-    try {
-      await chatService.updateMyStatus(statusToApi[option])
-    } catch {
-      // Giữ trạng thái cục bộ nếu mất kết nối tạm thời
-    }
-  }
+  const currentDotClass = STATUS_DOT_CLASS[myStatus] || 'online'
 
   const handleLogoutClick = async () => {
     setIsAccountMenuOpen(false)
@@ -135,7 +116,7 @@ export function TopHeader() {
               ) : (
                 initial
               )}
-              <span className={`presence-dot ${statusClass[status]}`} />
+              <span className={`presence-dot ${currentDotClass}`} />
             </span>
             <span className="account-name">{user?.displayName || 'Người dùng'}</span>
             <ChevronDown size={16} aria-hidden="true" />
@@ -150,7 +131,7 @@ export function TopHeader() {
                   ) : (
                     initial
                   )}
-                  <span className={`presence-dot ${statusClass[status]}`} />
+                  <span className={`presence-dot ${currentDotClass}`} />
                 </span>
                 <div>
                   <strong>{user?.displayName || 'Người dùng'}</strong>
@@ -183,18 +164,18 @@ export function TopHeader() {
 
               <div className="status-section">
                 <span className="status-heading">Trạng thái</span>
-                {presenceStatuses.map((option) => (
+                {STATUS_OPTIONS.map((option) => (
                   <button
                     className="status-option"
-                    key={option}
+                    key={option.key}
                     type="button"
                     role="menuitemradio"
-                    aria-checked={status === option}
-                    onClick={() => handleSelectStatus(option)}
+                    aria-checked={myStatus === option.key}
+                    onClick={() => updateMyStatus(option.key)}
                   >
-                    <span className={`presence-dot ${statusClass[option]}`} />
-                    {option}
-                    {status === option && <span className="status-check">✓</span>}
+                    <span className={`presence-dot ${option.dotClass}`} />
+                    {option.label}
+                    {myStatus === option.key && <span className="status-check">✓</span>}
                   </button>
                 ))}
               </div>

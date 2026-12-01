@@ -71,7 +71,12 @@ public class DataInitializer implements CommandLineRunner {
                     if (existingUser.getAvatarUrl() == null || existingUser.getAvatarUrl().isBlank()) {
                         existingUser.setAvatarUrl(avatarUrl);
                     }
-                    existingUser.setStatus(UserStatus.OFFLINE);
+                    if (existingUser.getStatus() == null) {
+                        existingUser.setStatus(UserStatus.OFFLINE);
+                    }
+                    if (existingUser.getPreferredStatus() == null) {
+                        existingUser.setPreferredStatus(UserStatus.ONLINE);
+                    }
                     existingUser.setRole(Role.ROLE_USER);
                     User updated = userRepository.save(existingUser);
                     log.info("Updated password & profile for sample user: {}", normalizedEmail);
@@ -84,6 +89,7 @@ public class DataInitializer implements CommandLineRunner {
                             .displayName(displayName)
                             .avatarUrl(avatarUrl)
                             .status(UserStatus.OFFLINE)
+                            .preferredStatus(UserStatus.ONLINE)
                             .role(Role.ROLE_USER)
                             .build();
                     User saved = userRepository.save(newUser);

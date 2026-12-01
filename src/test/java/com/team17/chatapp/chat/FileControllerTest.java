@@ -106,10 +106,37 @@ class FileControllerTest {
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_PDF_VALUE))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("inline; filename=")));
 
-        // Khi truyền ?download=true: ép buộc tải về máy (attachment)
-        mockMvc.perform(get("/api/files/{fileName}", storedFileName).param("download", "true"))
+        // Khi truyền ?download=true kèm ?name=... tiếng Việt: trả về attachment và mã hóa UTF-8 chuẩn RFC 5987
+        mockMvc.perform(get("/api/files/{fileName}", storedFileName)
+                        .param("download", "true")
+                        .param("name", "Báo cáo tuần 7.pdf"))
                 .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("attachment; filename=")));
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("attachment;")))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("UTF-8''B%C3%A1o%20c%C3%A1o")));
+    }
+
+    @Test
+    @DisplayName("GET /api/files/{name} - Tệp .svg ép trả về attachment khi mở trực tiếp để chống Stored XSS")
+    void uploadSvg_ServedAsAttachmentToPreventXss() throws Exception {
+        byte[] svgBytes = "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".getBytes(StandardCharsets.UTF_8);
+        MockMultipartFile svgFile = new MockMultipartFile(
+                "file",
+                "diagram.svg",
+                "image/svg+xml",
+                svgBytes
+        );
+
+        MvcResult uploadResult = mockMvc.perform(multipart("/api/files/upload").file(svgFile))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.messageType").value("IMAGE"))
+                .andReturn();
+
+        String storedFileName = objectMapper.readTree(uploadResult.getResponse().getContentAsString())
+                .path("data").path("fileName").asText();
+
+        mockMvc.perform(get("/api/files/{fileName}", storedFileName))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("attachment;")));
     }
 
     @Test

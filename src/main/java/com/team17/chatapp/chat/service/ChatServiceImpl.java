@@ -30,6 +30,7 @@ import com.team17.chatapp.chat.repository.MessageRepository;
 import com.team17.chatapp.exception.AppException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -61,6 +62,18 @@ public class ChatServiceImpl implements ChatService {
     private final MessageReactionRepository messageReactionRepository;
     private final UserRepository userRepository;
 
+    @Autowired(required = false)
+    private PresenceService presenceService;
+
+    private UserDto toUserDtoWithPresence(User u) {
+        if (u == null) return null;
+        UserDto dto = UserDto.from(u);
+        if (presenceService != null && u.getId() != null) {
+            dto.setStatus(presenceService.getUserStatus(u.getId(), u.getStatus()));
+        }
+        return dto;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public List<ConversationDto> getUserConversations(UUID currentUserId) {
@@ -83,7 +96,7 @@ public class ChatServiceImpl implements ChatService {
 
                 if (otherMemberOpt.isPresent()) {
                     otherUserDto = userRepository.findById(otherMemberOpt.get().getUserId())
-                            .map(UserDto::from)
+                            .map(this::toUserDtoWithPresence)
                             .orElse(null);
                 }
             }
@@ -142,7 +155,7 @@ public class ChatServiceImpl implements ChatService {
                     conversation.getId(), currentUserId, targetUserId);
         }
 
-        return ConversationDto.from(conversation, UserDto.from(targetUser), 2);
+        return ConversationDto.from(conversation, toUserDtoWithPresence(targetUser), 2);
     }
 
     @Override
@@ -271,7 +284,7 @@ public class ChatServiceImpl implements ChatService {
 
             if (otherMemberOpt.isPresent()) {
                 otherUserDto = userRepository.findById(otherMemberOpt.get().getUserId())
-                        .map(UserDto::from)
+                        .map(this::toUserDtoWithPresence)
                         .orElse(null);
             }
         }
@@ -831,7 +844,7 @@ public class ChatServiceImpl implements ChatService {
         } else {
             users = userRepository.searchUsers(query.trim(), currentUserId);
         }
-        return users.stream().map(UserDto::from).collect(Collectors.toList());
+        return users.stream().map(this::toUserDtoWithPresence).collect(Collectors.toList());
     }
 
     private List<ConversationMemberDto> buildMemberDtos(List<ConversationMember> members) {
@@ -847,7 +860,14 @@ public class ChatServiceImpl implements ChatService {
                 .collect(Collectors.toMap(User::getId, u -> u));
 
         return members.stream()
-                .map(m -> ConversationMemberDto.from(m, userMap.get(m.getUserId())))
+                .map(m -> {
+                    User u = userMap.get(m.getUserId());
+                    ConversationMemberDto dto = ConversationMemberDto.from(m, u);
+                    if (presenceService != null && u != null && u.getId() != null) {
+                        dto.setStatus(presenceService.getUserStatus(u.getId(), u.getStatus()));
+                    }
+                    return dto;
+                })
                 .sorted(Comparator.comparing((ConversationMemberDto dto) -> dto.getRole() != MemberRole.ADMIN)
                         .thenComparing(dto -> dto.getDisplayName() != null ? dto.getDisplayName() : ""))
                 .collect(Collectors.toList());

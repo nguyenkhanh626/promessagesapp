@@ -10,6 +10,7 @@ import {
   PinOff,
   X,
 } from 'lucide-react'
+import { buildFileDownloadUrl, resolveFileUrl } from '../../config/runtimeConfig'
 import type { ConversationMediaItem, Message } from '../../types/chat'
 import { isPdfFile, type PreviewableFile } from './FilePreviewModal'
 
@@ -149,11 +150,11 @@ export const ConversationAssetsDrawer: React.FC<ConversationAssetsDrawerProps> =
 
                 {msg.messageType === 'IMAGE' && msg.fileUrl && (
                   <img
-                    src={msg.fileUrl}
+                    src={resolveFileUrl(msg.fileUrl)}
                     alt={msg.fileName || msg.content}
                     onClick={() =>
                       onPreviewFile({
-                        fileUrl: msg.fileUrl!,
+                        fileUrl: resolveFileUrl(msg.fileUrl),
                         fileName: msg.fileName || msg.content,
                         messageType: 'IMAGE',
                         fileSize: msg.fileSize,
@@ -240,7 +241,7 @@ export const ConversationAssetsDrawer: React.FC<ConversationAssetsDrawerProps> =
                           type="button"
                           onClick={() =>
                             onPreviewFile({
-                              fileUrl: img.fileUrl,
+                              fileUrl: resolveFileUrl(img.fileUrl),
                               fileName: img.fileName,
                               messageType: 'IMAGE',
                               fileSize: img.fileSize,
@@ -250,7 +251,7 @@ export const ConversationAssetsDrawer: React.FC<ConversationAssetsDrawerProps> =
                           title={`${img.fileName} — gửi bởi ${img.senderName}`}
                         >
                           <img
-                            src={img.fileUrl}
+                            src={resolveFileUrl(img.fileUrl)}
                             alt={img.fileName}
                             className="h-full w-full object-cover group-hover:scale-105 transition-transform"
                           />
@@ -296,7 +297,7 @@ export const ConversationAssetsDrawer: React.FC<ConversationAssetsDrawerProps> =
                                   type="button"
                                   onClick={() =>
                                     onPreviewFile({
-                                      fileUrl: doc.fileUrl,
+                                      fileUrl: resolveFileUrl(doc.fileUrl),
                                       fileName: doc.fileName,
                                       messageType: 'FILE',
                                       fileSize: doc.fileSize,
@@ -309,7 +310,7 @@ export const ConversationAssetsDrawer: React.FC<ConversationAssetsDrawerProps> =
                                 </button>
                               )}
                               <a
-                                href={`${doc.fileUrl}?download=true`}
+                                href={buildFileDownloadUrl(doc.fileUrl, doc.fileName)}
                                 download={doc.fileName || true}
                                 target="_blank"
                                 rel="noopener noreferrer"
