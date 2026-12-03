@@ -5,6 +5,7 @@ import {
   Circle as CircleIcon,
   Download,
   Eraser,
+  Grid3x3,
   Hand,
   LoaderCircle,
   Minus,
@@ -121,6 +122,7 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [showClearDialog, setShowClearDialog] = useState(false)
+  const [showGrid, setShowGrid] = useState(true)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
   const shapesRef = useRef<WhiteboardShape[]>([])
@@ -510,6 +512,22 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
               </select>
             </label>
           )}
+          <span className="hidden h-5 w-px bg-[var(--teams-border)] sm:block" />
+          <button
+            type="button"
+            onClick={() => setShowGrid((prev) => !prev)}
+            aria-pressed={showGrid}
+            aria-label={showGrid ? 'Ẩn lưới nền' : 'Hiện lưới nền'}
+            title={showGrid ? 'Ẩn lưới nền' : 'Hiện lưới nền'}
+            className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors ${
+              showGrid
+                ? 'bg-[var(--teams-brand)]/15 text-[var(--teams-brand)] dark:text-[#9ea2ff]'
+                : 'text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] hover:text-[var(--teams-text-primary)]'
+            }`}
+          >
+            <Grid3x3 size={15} aria-hidden="true" />
+            <span className="hidden sm:inline">Lưới</span>
+          </button>
         </div>
       )}
 
@@ -519,7 +537,7 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
         </p>
       )}
 
-      <div className="relative min-h-0 flex-1 overflow-hidden touch-none bg-[radial-gradient(#d1d1d1_1px,transparent_1px)] [background-size:20px_20px]">
+      <div className={`relative min-h-0 flex-1 overflow-hidden touch-none ${showGrid ? 'bg-[radial-gradient(#d1d1d1_1px,transparent_1px)] [background-size:20px_20px]' : ''}`}>
         {session && user ? (
           <WhiteboardCanvas
             color={selectedColor}
