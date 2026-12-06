@@ -25,7 +25,7 @@ export function useWhiteboardSync(
   const callbackRef = useRef(onRemoteEvent)
   const sendEventTimerRef = useRef<number | null>(null)
   const sendCursorTimerRef = useRef<number | null>(null)
-  const pendingEventRef = useRef<WhiteboardEvent | null>(null)
+  const pendingEventsRef = useRef<WhiteboardEvent[]>([])
   const pendingCursorRef = useRef<WhiteboardPoint | null>(null)
 
   useEffect(() => {
@@ -40,6 +40,18 @@ export function useWhiteboardSync(
       'content-type': 'application/json',
     }, JSON.stringify(payload)))
   }, [])
+
+  const flushPendingEvents = useCallback(() => {
+    if (sendEventTimerRef.current !== null) {
+      window.clearTimeout(sendEventTimerRef.current)
+      sendEventTimerRef.current = null
+    }
+    const pendingEvents = pendingEventsRef.current
+    pendingEventsRef.current = []
+    pendingEvents.forEach((event) => {
+      publish(`/app/whiteboard/${sessionId}/draw`, event)
+    })
+  }, [publish, sessionId])
 
   useEffect(() => {
     if (!sessionId || !token) return
@@ -128,7 +140,7 @@ export function useWhiteboardSync(
       if (sendCursorTimerRef.current !== null) window.clearTimeout(sendCursorTimerRef.current)
       sendEventTimerRef.current = null
       sendCursorTimerRef.current = null
-      pendingEventRef.current = null
+      pendingEventsRef.current = []
       pendingCursorRef.current = null
       if (socket?.readyState === WebSocket.OPEN) {
         socket.send(frame('UNSUBSCRIBE', { id: shapeSubscriptionId }))
@@ -143,22 +155,32 @@ export function useWhiteboardSync(
 
   const sendEvent = useCallback((event: WhiteboardEvent) => {
     if (event.action === 'CLEAR') {
+      flushPendingEvents()
       publish(`/app/whiteboard/${sessionId}/clear`, {})
       return
     }
     if (event.action !== 'DRAW' && event.action !== 'MOVE' && event.action !== 'ERASE') {
+      flushPendingEvents()
       publish(`/app/whiteboard/${sessionId}/draw`, event)
       return
     }
-    pendingEventRef.current = event
+    if (event.action === 'DRAW' || event.action === 'MOVE') {
+      const pendingIndex = pendingEventsRef.current.findIndex((pending) => (
+        event.action === 'DRAW'
+          ? pending.action === 'DRAW' && pending.shape.id === event.shape.id
+          : pending.action === 'MOVE' && pending.shapeId === event.shapeId
+      ))
+      if (pendingIndex >= 0) pendingEventsRef.current[pendingIndex] = event
+      else pendingEventsRef.current.push(event)
+    } else {
+      pendingEventsRef.current.push(event)
+    }
     if (sendEventTimerRef.current !== null) return
     sendEventTimerRef.current = window.setTimeout(() => {
       sendEventTimerRef.current = null
-      const pending = pendingEventRef.current
-      pendingEventRef.current = null
-      if (pending) publish(`/app/whiteboard/${sessionId}/draw`, pending)
+      flushPendingEvents()
     }, 35)
-  }, [publish, sessionId])
+  }, [flushPendingEvents, publish, sessionId])
 
   const sendCursor = useCallback((point: WhiteboardPoint) => {
     pendingCursorRef.current = point
