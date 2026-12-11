@@ -55,6 +55,7 @@ public class WhiteboardWebSocketController {
                     event.point(),
                     event.eraserSize());
         }
+        whiteboardService.applyEvent(sessionId, user.getId(), trustedEvent);
         messagingTemplate.convertAndSend("/topic/whiteboard/" + sessionId, trustedEvent);
     }
 
@@ -62,9 +63,10 @@ public class WhiteboardWebSocketController {
     public void handleClear(@DestinationVariable UUID sessionId, Principal principal) {
         User user = getAuthenticatedUser(principal);
         whiteboardService.requireSessionMember(sessionId, user.getId());
+        whiteboardService.clearSession(sessionId, user.getId());
         messagingTemplate.convertAndSend(
                 "/topic/whiteboard/" + sessionId,
-                new WhiteboardEvent(WhiteboardEvent.Action.CLEAR, null, null, null, null, 0));
+                new WhiteboardEvent(WhiteboardEvent.Action.CLEAR, null, null, null, null, 0.0));
     }
 
     @MessageMapping("/whiteboard/{sessionId}/cursor")
@@ -99,7 +101,7 @@ public class WhiteboardWebSocketController {
             }
             case ERASE -> {
                 if (event.point() == null || !event.point().isValid()
-                        || !Double.isFinite(event.eraserSize())
+                        || event.eraserSize() == null || !Double.isFinite(event.eraserSize())
                         || event.eraserSize() < 1 || event.eraserSize() > 200) {
                     throw new AppException("Thao tác tẩy không hợp lệ", HttpStatus.BAD_REQUEST);
                 }
@@ -107,6 +109,11 @@ public class WhiteboardWebSocketController {
             case UNDO -> {
                 if (event.shapeId() == null) {
                     throw new AppException("Không tìm thấy nét cần hoàn tác", HttpStatus.BAD_REQUEST);
+                }
+            }
+            case REDO -> {
+                if (event.shape() == null || !event.shape().isValid()) {
+                    throw new AppException("Nét vẽ làm lại không hợp lệ", HttpStatus.BAD_REQUEST);
                 }
             }
             case RESTORE -> {

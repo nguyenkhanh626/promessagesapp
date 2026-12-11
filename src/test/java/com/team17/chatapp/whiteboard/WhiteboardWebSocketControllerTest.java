@@ -17,12 +17,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -64,13 +66,42 @@ class WhiteboardWebSocketControllerTest {
                 List.of(new WhiteboardData.Point(1, 2), new WhiteboardData.Point(10, 20)),
                 "#5B5FC7", 4, UUID.randomUUID(), "Forged name", null, 0, "transparent");
         controller.handleDrawing(sessionId,
-                new WhiteboardEvent(WhiteboardEvent.Action.DRAW, submitted, null, null, null, 0), principal);
+                new WhiteboardEvent(WhiteboardEvent.Action.DRAW, submitted, null, null, null, 0.0), principal);
 
         ArgumentCaptor<WhiteboardEvent> eventCaptor = ArgumentCaptor.forClass(WhiteboardEvent.class);
         verify(messagingTemplate).convertAndSend(eq("/topic/whiteboard/" + sessionId), eventCaptor.capture());
         assertEquals(userId, eventCaptor.getValue().shape().authorId());
         assertEquals("Board member", eventCaptor.getValue().shape().authorName());
         verify(whiteboardService).requireSessionMember(sessionId, userId);
+        verify(whiteboardService).applyEvent(eq(sessionId), eq(userId), any(WhiteboardEvent.class));
+    }
+
+    @Test
+    void acceptsDrawingWithoutOptionalEraserSize() throws Exception {
+        String shapeId = UUID.randomUUID().toString();
+        WhiteboardEvent event = new ObjectMapper().readValue("""
+                {
+                  "action": "DRAW",
+                  "shape": {
+                    "id": "%s",
+                    "type": "FREEHAND",
+                    "points": [{"x": 1, "y": 2}],
+                    "strokeColor": "#5B5FC7",
+                    "strokeWidth": 4,
+                    "authorId": "%s",
+                    "authorName": "Client",
+                    "fontSize": 0,
+                    "fillColor": "transparent"
+                  }
+                }
+                """.formatted(shapeId, userId), WhiteboardEvent.class);
+
+        assertNull(event.eraserSize());
+        controller.handleDrawing(sessionId, event, principal);
+
+        verify(messagingTemplate).convertAndSend(eq("/topic/whiteboard/" + sessionId), any(WhiteboardEvent.class));
+        verify(whiteboardService).requireSessionMember(sessionId, userId);
+        verify(whiteboardService).applyEvent(eq(sessionId), eq(userId), any(WhiteboardEvent.class));
     }
 
     @Test
@@ -88,11 +119,15 @@ class WhiteboardWebSocketControllerTest {
 
     @Test
     void broadcastsClearToAllSessionMembers() {
+        when(whiteboardService.clearSession(sessionId, userId))
+                .thenReturn(new com.team17.chatapp.whiteboard.dto.WhiteboardSnapshotResponse(
+                        sessionId, List.of(), 1, null));
         controller.handleClear(sessionId, principal);
 
         ArgumentCaptor<WhiteboardEvent> eventCaptor = ArgumentCaptor.forClass(WhiteboardEvent.class);
         verify(messagingTemplate).convertAndSend(eq("/topic/whiteboard/" + sessionId), eventCaptor.capture());
         assertEquals(WhiteboardEvent.Action.CLEAR, eventCaptor.getValue().action());
         verify(whiteboardService).requireSessionMember(sessionId, userId);
+        verify(whiteboardService).clearSession(sessionId, userId);
     }
 }

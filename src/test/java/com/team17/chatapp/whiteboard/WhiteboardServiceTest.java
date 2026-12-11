@@ -4,6 +4,8 @@ import com.team17.chatapp.chat.repository.ConversationMemberRepository;
 import com.team17.chatapp.exception.AppException;
 import com.team17.chatapp.whiteboard.dto.WhiteboardSessionDto;
 import com.team17.chatapp.whiteboard.dto.WhiteboardSnapshotResponse;
+import com.team17.chatapp.whiteboard.dto.WhiteboardEvent;
+import com.team17.chatapp.whiteboard.dto.WhiteboardShapeDto;
 import com.team17.chatapp.whiteboard.entity.WhiteboardData;
 import com.team17.chatapp.whiteboard.entity.WhiteboardSession;
 import com.team17.chatapp.whiteboard.entity.WhiteboardShapeType;
@@ -93,7 +95,7 @@ class WhiteboardServiceTest {
                 null,
                 0,
                 "transparent");
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findWithLockById(sessionId)).thenReturn(Optional.of(session));
         when(memberRepository.existsByConversationIdAndUserId(conversationId, userId)).thenReturn(true);
         when(sessionRepository.save(any(WhiteboardSession.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(snapshotRepository.countByWhiteboardSessionId(sessionId)).thenReturn(0L);
@@ -101,7 +103,7 @@ class WhiteboardServiceTest {
 
         WhiteboardSnapshotResponse result = whiteboardService.saveSnapshot(sessionId, userId, List.of(shape));
 
-        assertEquals(List.of(shape), result.shapes());
+        assertTrue(result.shapes().isEmpty());
         assertEquals(1, result.version());
         verify(sessionRepository).save(session);
         verify(snapshotRepository).save(any(WhiteboardSnapshot.class));
@@ -115,21 +117,91 @@ class WhiteboardServiceTest {
                 .canvasDataJson("[]")
                 .build();
         session.setId(sessionId);
-        WhiteboardSnapshot snapshot = WhiteboardSnapshot.builder()
-                .whiteboardSessionId(sessionId)
-                .snapshotData("[]")
-                .version(3)
-                .build();
         when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
         when(memberRepository.existsByConversationIdAndUserId(conversationId, userId)).thenReturn(true);
-        when(snapshotRepository.findTopByWhiteboardSessionIdOrderByVersionDesc(sessionId))
-                .thenReturn(Optional.of(snapshot));
-
         WhiteboardSnapshotResponse result = whiteboardService.getLatestSnapshot(sessionId, userId);
 
         assertEquals(sessionId, result.sessionId());
-        assertEquals(3, result.version());
         assertTrue(result.shapes().isEmpty());
+    }
+
+    @Test
+    void persistsDrawingBeforeItCanBeLoadedAgain() {
+        WhiteboardSession session = WhiteboardSession.builder()
+                .conversationId(conversationId)
+                .title("Sprint room")
+                .canvasDataJson("[]")
+                .build();
+        session.setId(sessionId);
+        WhiteboardData shape = new WhiteboardData(
+                UUID.randomUUID(), WhiteboardShapeType.FREEHAND,
+                List.of(new WhiteboardData.Point(1, 2), new WhiteboardData.Point(3, 4)),
+                "#5B5FC7", 4, userId, "Member", null, 0, "transparent");
+        when(sessionRepository.findWithLockById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(memberRepository.existsByConversationIdAndUserId(conversationId, userId)).thenReturn(true);
+        when(sessionRepository.save(any(WhiteboardSession.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        whiteboardService.applyEvent(sessionId, userId, new WhiteboardEvent(
+                WhiteboardEvent.Action.DRAW,
+                new WhiteboardShapeDto(
+                        shape.id(), shape.type(), shape.points(), shape.strokeColor(), shape.strokeWidth(),
+                        shape.authorId(), shape.authorName(), shape.text(), shape.fontSize(), shape.fillColor()),
+                null, null, null, null));
+
+        assertEquals(List.of(shape), deserialize(session.getCanvasDataJson()));
+        assertEquals(List.of(shape), whiteboardService.getLatestSnapshot(sessionId, userId).shapes());
+    }
+
+    @Test
+    void staleManualSnapshotCannotOverwriteCurrentServerState() throws Exception {
+        WhiteboardSession session = WhiteboardSession.builder()
+                .conversationId(conversationId)
+                .title("Sprint room")
+                .canvasDataJson("[]")
+                .build();
+        session.setId(sessionId);
+        WhiteboardData currentShape = new WhiteboardData(
+                UUID.randomUUID(), WhiteboardShapeType.FREEHAND,
+                List.of(new WhiteboardData.Point(1, 2)), "#5B5FC7", 4,
+                userId, "Member", null, 0, "transparent");
+        session.setCanvasDataJson(new ObjectMapper().writeValueAsString(List.of(currentShape)));
+        when(sessionRepository.findWithLockById(sessionId)).thenReturn(Optional.of(session));
+        when(memberRepository.existsByConversationIdAndUserId(conversationId, userId)).thenReturn(true);
+        when(sessionRepository.save(any(WhiteboardSession.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(snapshotRepository.countByWhiteboardSessionId(sessionId)).thenReturn(0L);
+        when(snapshotRepository.save(any(WhiteboardSnapshot.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        WhiteboardSnapshotResponse result = whiteboardService.saveSnapshot(sessionId, userId, List.of());
+
+        assertEquals(List.of(currentShape), result.shapes());
+    }
+
+    @Test
+    void clearsPersistedSnapshotForAuthorizedMember() throws Exception {
+        WhiteboardData oldShape = new WhiteboardData(
+                UUID.randomUUID(), WhiteboardShapeType.FREEHAND,
+                List.of(new WhiteboardData.Point(1, 2)), "#5B5FC7", 4,
+                userId, "Member", null, 0, "transparent");
+        WhiteboardSession session = WhiteboardSession.builder()
+                .conversationId(conversationId)
+                .title("Sprint room")
+                .canvasDataJson(new ObjectMapper().writeValueAsString(List.of(oldShape)))
+                .build();
+        session.setId(sessionId);
+        when(sessionRepository.findWithLockById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(memberRepository.existsByConversationIdAndUserId(conversationId, userId)).thenReturn(true);
+        when(sessionRepository.save(any(WhiteboardSession.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(snapshotRepository.countByWhiteboardSessionId(sessionId)).thenReturn(2L);
+        when(snapshotRepository.save(any(WhiteboardSnapshot.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        WhiteboardSnapshotResponse result = whiteboardService.clearSession(sessionId, userId);
+
+        assertTrue(result.shapes().isEmpty());
+        assertEquals(3, result.version());
+        assertEquals("[]", session.getCanvasDataJson());
+        verify(snapshotRepository).save(any(WhiteboardSnapshot.class));
     }
 
     @Test
@@ -154,7 +226,7 @@ class WhiteboardServiceTest {
         WhiteboardData invalidShape = new WhiteboardData(
                 UUID.randomUUID(), WhiteboardShapeType.TEXT, List.of(), "#ffffff", 4,
                 userId, "Member", null, 20, "transparent");
-        when(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session));
+        when(sessionRepository.findWithLockById(sessionId)).thenReturn(Optional.of(session));
         when(memberRepository.existsByConversationIdAndUserId(conversationId, userId)).thenReturn(true);
 
         AppException exception = assertThrows(
@@ -162,5 +234,13 @@ class WhiteboardServiceTest {
                 () -> whiteboardService.saveSnapshot(sessionId, userId, List.of(invalidShape)));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+    }
+
+    private List<WhiteboardData> deserialize(String json) {
+        try {
+            return new ObjectMapper().readValue(json, new tools.jackson.core.type.TypeReference<>() {});
+        } catch (tools.jackson.core.JacksonException exception) {
+            throw new AssertionError(exception);
+        }
     }
 }
