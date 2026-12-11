@@ -22,6 +22,7 @@ export function useWhiteboardSync(
   const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected')
   const [cursors, setCursors] = useState<WhiteboardCursor[]>([])
   const socketRef = useRef<WebSocket | null>(null)
+  const stompConnectedRef = useRef(false)
   const callbackRef = useRef(onRemoteEvent)
   const sendEventTimerRef = useRef<number | null>(null)
   const sendCursorTimerRef = useRef<number | null>(null)
@@ -34,11 +35,12 @@ export function useWhiteboardSync(
 
   const publish = useCallback((destination: string, payload: unknown) => {
     const socket = socketRef.current
-    if (!socket || socket.readyState !== WebSocket.OPEN) return
+    if (!socket || socket.readyState !== WebSocket.OPEN || !stompConnectedRef.current) return false
     socket.send(frame('SEND', {
       destination,
       'content-type': 'application/json',
     }, JSON.stringify(payload)))
+    return true
   }, [])
 
   const flushPendingEvents = useCallback(() => {
@@ -48,9 +50,21 @@ export function useWhiteboardSync(
     }
     const pendingEvents = pendingEventsRef.current
     pendingEventsRef.current = []
+    if (!stompConnectedRef.current) {
+      pendingEventsRef.current = pendingEvents
+      return
+    }
+    const unsentEvents: WhiteboardEvent[] = []
     pendingEvents.forEach((event) => {
-      publish(`/app/whiteboard/${sessionId}/draw`, event)
+      let sent: boolean
+      if (event.action === 'CLEAR') {
+        sent = publish(`/app/whiteboard/${sessionId}/clear`, {})
+      } else {
+        sent = publish(`/app/whiteboard/${sessionId}/draw`, event)
+      }
+      if (!sent) unsentEvents.push(event)
     })
+    if (unsentEvents.length > 0) pendingEventsRef.current = unsentEvents
   }, [publish, sessionId])
 
   useEffect(() => {
@@ -70,6 +84,7 @@ export function useWhiteboardSync(
       socketRef.current = socket
 
       socket.onopen = () => {
+        stompConnectedRef.current = false
         socket?.send(frame('CONNECT', {
           'accept-version': '1.2',
           'heart-beat': '0,0',
@@ -80,6 +95,7 @@ export function useWhiteboardSync(
       socket.onmessage = ({ data }) => {
         const raw = String(data)
         if (raw.startsWith('CONNECTED')) {
+          stompConnectedRef.current = true
           reconnectDelay = 1000
           setConnectionState('connected')
           socket?.send(frame('SUBSCRIBE', {
@@ -90,6 +106,10 @@ export function useWhiteboardSync(
             id: cursorSubscriptionId,
             destination: `/topic/whiteboard/${sessionId}/cursors`,
           }))
+          flushPendingEvents()
+          const pointToSend = pendingCursorRef.current
+          pendingCursorRef.current = null
+          if (pointToSend) publish(`/app/whiteboard/${sessionId}/cursor`, { point: pointToSend })
         } else if (raw.startsWith('MESSAGE')) {
           const body = readBody(raw)
           if (body === null) return
@@ -116,6 +136,7 @@ export function useWhiteboardSync(
 
       socket.onerror = () => setConnectionState('error')
       socket.onclose = () => {
+        stompConnectedRef.current = false
         if (socketRef.current === socket) socketRef.current = null
         setConnectionState('disconnected')
         if (!active) return
@@ -142,6 +163,7 @@ export function useWhiteboardSync(
       sendCursorTimerRef.current = null
       pendingEventsRef.current = []
       pendingCursorRef.current = null
+      stompConnectedRef.current = false
       if (socket?.readyState === WebSocket.OPEN) {
         socket.send(frame('UNSUBSCRIBE', { id: shapeSubscriptionId }))
         socket.send(frame('UNSUBSCRIBE', { id: cursorSubscriptionId }))
@@ -151,19 +173,9 @@ export function useWhiteboardSync(
       if (socketRef.current === socket) socketRef.current = null
       setCursors([])
     }
-  }, [sessionId, token, userId])
+  }, [sessionId, token, userId, flushPendingEvents, publish])
 
   const sendEvent = useCallback((event: WhiteboardEvent) => {
-    if (event.action === 'CLEAR') {
-      flushPendingEvents()
-      publish(`/app/whiteboard/${sessionId}/clear`, {})
-      return
-    }
-    if (event.action !== 'DRAW' && event.action !== 'MOVE' && event.action !== 'ERASE') {
-      flushPendingEvents()
-      publish(`/app/whiteboard/${sessionId}/draw`, event)
-      return
-    }
     if (event.action === 'DRAW' || event.action === 'MOVE') {
       const pendingIndex = pendingEventsRef.current.findIndex((pending) => (
         event.action === 'DRAW'
@@ -180,7 +192,7 @@ export function useWhiteboardSync(
       sendEventTimerRef.current = null
       flushPendingEvents()
     }, 35)
-  }, [flushPendingEvents, publish, sessionId])
+  }, [flushPendingEvents])
 
   const sendCursor = useCallback((point: WhiteboardPoint) => {
     pendingCursorRef.current = point
@@ -189,7 +201,9 @@ export function useWhiteboardSync(
       sendCursorTimerRef.current = null
       const pointToSend = pendingCursorRef.current
       pendingCursorRef.current = null
-      if (pointToSend) publish(`/app/whiteboard/${sessionId}/cursor`, { point: pointToSend })
+      if (pointToSend && !publish(`/app/whiteboard/${sessionId}/cursor`, { point: pointToSend })) {
+        pendingCursorRef.current = pointToSend
+      }
     }, 40)
   }, [publish, sessionId])
 

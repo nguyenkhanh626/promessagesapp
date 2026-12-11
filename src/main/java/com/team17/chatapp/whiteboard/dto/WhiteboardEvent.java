@@ -11,13 +11,14 @@ public record WhiteboardEvent(
         List<WhiteboardShapeDto> shapes,
         UUID shapeId,
         WhiteboardData.Point point,
-        double eraserSize) {
+        Double eraserSize) {
 
     public enum Action {
         DRAW,
         ERASE,
         CLEAR,
         UNDO,
+        REDO,
         RESTORE,
         MOVE
     }
