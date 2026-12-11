@@ -5,6 +5,7 @@ import {
   Circle as CircleIcon,
   Download,
   Eraser,
+  Hand,
   LoaderCircle,
   Minus,
   Pencil,
@@ -15,6 +16,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  MousePointer2,
 } from 'lucide-react'
 import { WhiteboardCanvas, type WhiteboardTool } from '../components/whiteboard/WhiteboardCanvas'
 import { useAuth } from '../context/AuthContext'
@@ -38,6 +40,8 @@ const strokeWidths = [2, 4, 8, 12] as const
 const fontSizes = [14, 18, 24, 36] as const
 
 const tools: { id: WhiteboardTool; label: string; icon: typeof Pencil }[] = [
+  { id: 'SELECT', label: 'Chọn và kéo đối tượng', icon: MousePointer2 },
+  { id: 'PAN', label: 'Di chuyển khung nhìn', icon: Hand },
   { id: 'PENCIL', label: 'Bút vẽ tự do', icon: Pencil },
   { id: 'ERASER', label: 'Tẩy nét vẽ', icon: Eraser },
   { id: 'RECTANGLE', label: 'Hình chữ nhật', icon: RectangleHorizontal },
