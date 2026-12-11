@@ -43,6 +43,8 @@ interface DragState {
   shapeId?: string
 }
 
+const drawingCursor = 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'16\' height=\'16\' viewBox=\'0 0 16 16\'%3E%3Ccircle cx=\'8\' cy=\'8\' r=\'5\' fill=\'%235B5FC7\' stroke=\'white\' stroke-width=\'2\'/%3E%3C/svg%3E") 8 8, crosshair'
+
 function drawShape(context: CanvasRenderingContext2D, shape: WhiteboardShape) {
   const points = shape.points
   if (shape.type === 'TEXT') {
@@ -517,6 +519,15 @@ export function WhiteboardCanvas({
       <canvas
         ref={canvasRef}
         aria-label="Bảng vẽ cộng tác"
+        style={{
+          cursor: tool === 'PENCIL'
+            || tool === 'RECTANGLE'
+            || tool === 'ELLIPSE'
+            || tool === 'LINE'
+            || tool === 'ARROW'
+            ? drawingCursor
+            : undefined,
+        }}
         className={`block h-full w-full touch-none ${
           tool === 'TEXT'
             ? 'cursor-text'
