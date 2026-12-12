@@ -23,6 +23,8 @@ public class UserDto {
     private String avatarUrl;
     private UserStatus status;
     private String inviteCode;
+    @Builder.Default
+    private boolean emailVerified = true;
     private Role role;
     private LocalDateTime createdAt;
 
@@ -37,6 +39,7 @@ public class UserDto {
                 .avatarUrl(user.getAvatarUrl())
                 .status(user.getStatus())
                 .inviteCode(user.getInviteCode())
+                .emailVerified(user.isEmailVerifiedAccount())
                 .role(user.getRole())
                 .createdAt(user.getCreatedAt())
                 .build();

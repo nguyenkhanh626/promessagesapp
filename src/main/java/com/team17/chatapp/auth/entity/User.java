@@ -53,6 +53,14 @@ public class User extends BaseEntity implements UserDetails {
     @Column(name = "invite_code", unique = true, length = 20)
     private String inviteCode;
 
+    @Column(name = "email_verified")
+    @Builder.Default
+    private Boolean emailVerified = true;
+
+    public boolean isEmailVerifiedAccount() {
+        return !Boolean.FALSE.equals(emailVerified);
+    }
+
     private static final String INVITE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
     private static final SecureRandom INVITE_RANDOM = new SecureRandom();
 

@@ -25,6 +25,7 @@ COPY --from=build /workspace/target/chatapp-*.jar /app/app.jar
 RUN chown appuser:appgroup /app/app.jar
 
 ENV UPLOAD_DIR=/app/uploads
+ENV TZ=Asia/Ho_Chi_Minh
 
 USER appuser
 EXPOSE 8080
@@ -32,4 +33,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
     CMD curl -fsS http://localhost:${PORT:-8080}/api/auth/health || exit 1
 
-ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-Duser.timezone=Asia/Ho_Chi_Minh", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]

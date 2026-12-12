@@ -1,14 +1,34 @@
 import React, { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Lock, Mail, MessageSquare, AlertCircle, Loader2, Moon, Sun } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import {
+  AlertCircle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  MessageSquare,
+  Moon,
+  Sun,
+} from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 
+interface LocationState {
+  successMessage?: string
+  prefillEmail?: string
+}
+
 export const LoginPage: React.FC = () => {
-  const [email, setEmail] = useState('')
+  const location = useLocation()
+  const navState = (location.state as LocationState | null) || null
+
+  const [email, setEmail] = useState(navState?.prefillEmail || '')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [successBanner, setSuccessBanner] = useState<string | null>(navState?.successMessage || null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const { login } = useAuth()
@@ -18,6 +38,7 @@ export const LoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    setSuccessBanner(null)
 
     if (!email.trim() || !password) {
       setError('Vui lòng nhập đầy đủ email và mật khẩu')
@@ -56,11 +77,21 @@ export const LoginPage: React.FC = () => {
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#5B5FC7] text-white shadow-lg mb-4">
             <MessageSquare size={30} strokeWidth={2.2} />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#242424] dark:text-white">Đăng nhập ProMessages</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[#242424] dark:text-white">
+            Đăng nhập ProMessages
+          </h1>
           <p className="text-sm text-[#616161] dark:text-gray-400 mt-1">
             Nền tảng họp & nhắn tin cộng tác trực tuyến
           </p>
         </div>
+
+        {/* Success Alert (e.g. after Password Reset) */}
+        {successBanner && (
+          <div className="mb-6 flex items-start gap-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-3.5 text-emerald-700 dark:text-emerald-300 text-sm">
+            <CheckCircle2 size={18} className="shrink-0 mt-0.5" />
+            <span>{successBanner}</span>
+          </div>
+        )}
 
         {/* Error Alert */}
         {error && (
@@ -96,6 +127,13 @@ export const LoginPage: React.FC = () => {
               <label className="text-xs font-semibold uppercase tracking-wider text-[#424242] dark:text-gray-300">
                 Mật khẩu
               </label>
+              <Link
+                to="/forgot-password"
+                state={{ email: email.trim() }}
+                className="text-xs font-semibold text-[#5B5FC7] dark:text-[#7f85f5] hover:underline"
+              >
+                Quên mật khẩu?
+              </Link>
             </div>
             <div className="relative">
               <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-gray-400">

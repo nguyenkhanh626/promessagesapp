@@ -66,11 +66,18 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider())
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/me").authenticated()
+                        .requestMatchers(
+                                "/api/auth/me",
+                                "/api/auth/password/change",
+                                "/api/auth/profile"
+                        ).authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/files/**").permitAll()
                         .requestMatchers(HttpMethod.HEAD, "/api/files/**").permitAll()
                         .requestMatchers(
                                 "/api/auth/register",
+                                "/api/auth/register/**",
+                                "/api/auth/password/forgot",
+                                "/api/auth/password/reset",
                                 "/api/auth/login",
                                 "/api/auth/health",
                                 "/api/call/**",

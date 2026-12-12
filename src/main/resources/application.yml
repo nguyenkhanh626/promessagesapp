@@ -31,6 +31,12 @@ spring:
 
 # App Custom Configs
 app:
+  timezone: ${APP_TIMEZONE:Asia/Ho_Chi_Minh}
+  auth:
+    require-email-otp: ${REQUIRE_EMAIL_OTP:true}
+    otp-expiration-minutes: ${OTP_EXPIRATION_MINUTES:5}
+    otp-resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SECONDS:60}
+    otp-max-attempts: ${OTP_MAX_ATTEMPTS:5}
   jwt:
     # 256-bit base64 secret key
     secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
@@ -52,3 +58,9 @@ gemini:
   api-key: ${GEMINI_API_KEY:}
   model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
   base-url: https://generativelanguage.googleapis.com/v1beta
+
+brevo:
+  api-key: ${BREVO_API_KEY:}
+  sender-email: ${BREVO_SENDER_EMAIL:}
+  sender-name: ${BREVO_SENDER_NAME:ProMessages Security}
+  base-url: ${BREVO_BASE_URL:https://api.brevo.com/v3}

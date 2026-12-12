@@ -1,9 +1,62 @@
 import { apiClient } from './apiClient'
-import type { ApiResponse, AuthResponse, LoginPayload, RegisterPayload, User } from '../types/auth'
+import type {
+  ApiResponse,
+  AuthResponse,
+  ChangePasswordPayload,
+  ForgotPasswordPayload,
+  LoginPayload,
+  OtpDispatchResponse,
+  RegisterPayload,
+  ResetPasswordPayload,
+  UpdateProfilePayload,
+  User,
+  VerifyRegisterOtpPayload,
+} from '../types/auth'
 
 export const authService = {
   async register(payload: RegisterPayload): Promise<AuthResponse> {
     const response = await apiClient.post<ApiResponse<AuthResponse>>('/auth/register', payload)
+    return response.data.data
+  },
+
+  async sendRegistrationOtp(payload: RegisterPayload): Promise<ApiResponse<OtpDispatchResponse>> {
+    const response = await apiClient.post<ApiResponse<OtpDispatchResponse>>(
+      '/auth/register/send-otp',
+      payload
+    )
+    return response.data
+  },
+
+  async verifyRegistrationOtp(payload: VerifyRegisterOtpPayload): Promise<AuthResponse> {
+    const response = await apiClient.post<ApiResponse<AuthResponse>>(
+      '/auth/register/verify-otp',
+      payload
+    )
+    return response.data.data
+  },
+
+  async sendForgotPasswordOtp(
+    payload: ForgotPasswordPayload
+  ): Promise<ApiResponse<OtpDispatchResponse>> {
+    const response = await apiClient.post<ApiResponse<OtpDispatchResponse>>(
+      '/auth/password/forgot',
+      payload
+    )
+    return response.data
+  },
+
+  async resetPasswordWithOtp(payload: ResetPasswordPayload): Promise<ApiResponse<null>> {
+    const response = await apiClient.post<ApiResponse<null>>('/auth/password/reset', payload)
+    return response.data
+  },
+
+  async changePassword(payload: ChangePasswordPayload): Promise<ApiResponse<null>> {
+    const response = await apiClient.post<ApiResponse<null>>('/auth/password/change', payload)
+    return response.data
+  },
+
+  async updateProfile(payload: UpdateProfilePayload): Promise<User> {
+    const response = await apiClient.put<ApiResponse<User>>('/auth/profile', payload)
     return response.data.data
   },
 
@@ -28,4 +81,3 @@ export const authService = {
     }
   },
 }
-

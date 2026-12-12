@@ -218,6 +218,14 @@ public class CallService {
      * Đóng toàn bộ các phiên cuộc gọi đang bị treo (RINGING/CONNECTED) khi server khởi động lại.
      */
     @EventListener(ApplicationReadyEvent.class)
+    public void onApplicationReadyCleanup() {
+        try {
+            endAllActiveCallsOnStartup();
+        } catch (Exception ex) {
+            log.warn("Bỏ qua dọn dẹp phiên cuộc gọi khi khởi động do cơ sở dữ liệu chưa sẵn sàng: {}", ex.getMessage());
+        }
+    }
+
     @Transactional
     public int endAllActiveCallsOnStartup() {
         LocalDateTime now = LocalDateTime.now();

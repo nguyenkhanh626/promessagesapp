@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, CircleHelp, Search, UserRound, LogOut, Moon, Sun } from 'lucide-react'
+import { ChevronDown, CircleHelp, KeyRound, Search, UserRound, LogOut, Moon, Sun } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
+import { resolveFileUrl } from '../config/runtimeConfig'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import type { UserPresenceStatus } from '../types/chat'
@@ -60,6 +61,7 @@ export function TopHeader() {
 
   const initial = user?.displayName ? user.displayName.charAt(0).toUpperCase() : 'U'
   const currentDotClass = STATUS_DOT_CLASS[myStatus] || 'online'
+  const resolvedAvatarUrl = resolveFileUrl(user?.avatarUrl)
 
   const handleLogoutClick = async () => {
     setIsAccountMenuOpen(false)
@@ -111,8 +113,8 @@ export function TopHeader() {
             onClick={() => setIsAccountMenuOpen((open) => !open)}
           >
             <span className="avatar overflow-hidden">
-              {user?.avatarUrl ? (
-                <img src={user.avatarUrl} alt={user.displayName} className="h-full w-full object-cover" />
+              {resolvedAvatarUrl ? (
+                <img src={resolvedAvatarUrl} alt={user?.displayName} className="h-full w-full object-cover" />
               ) : (
                 initial
               )}
@@ -126,8 +128,8 @@ export function TopHeader() {
             <div className="account-menu" role="menu">
               <div className="account-summary">
                 <span className="avatar avatar-large overflow-hidden">
-                  {user?.avatarUrl ? (
-                    <img src={user.avatarUrl} alt={user.displayName} className="h-full w-full object-cover" />
+                  {resolvedAvatarUrl ? (
+                    <img src={resolvedAvatarUrl} alt={user?.displayName} className="h-full w-full object-cover" />
                   ) : (
                     initial
                   )}
@@ -150,6 +152,19 @@ export function TopHeader() {
               >
                 <UserRound size={17} aria-hidden="true" />
                 Thông tin cá nhân
+              </button>
+
+              <button
+                className="menu-item"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  navigate('/settings')
+                  setIsAccountMenuOpen(false)
+                }}
+              >
+                <KeyRound size={17} aria-hidden="true" />
+                Đổi mật khẩu & Bảo mật
               </button>
 
               <button

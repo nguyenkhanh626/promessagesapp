@@ -8,6 +8,8 @@ import { ThemeProvider } from './context/ThemeContext'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
+import { AccountSecurityPage } from './pages/AccountSecurityPage'
 import { ChatPage } from './pages/ChatPage'
 import { CallsPage } from './pages/CallsPage'
 import { WhiteboardPage } from './pages/WhiteboardPage'
@@ -20,8 +22,6 @@ import './App.css'
 const placeholderPages = [
   { path: 'activity', title: 'Hoạt động', description: 'Thông báo và cập nhật của bạn sẽ xuất hiện tại đây.' },
   { path: 'teams', title: 'Nhóm', description: 'Không gian nhóm và các kênh làm việc của bạn.' },
-  { path: 'settings', title: 'Cài đặt', description: 'Tùy chỉnh trải nghiệm ứng dụng.' },
-  { path: 'profile', title: 'Thông tin cá nhân', description: 'Thông tin tài khoản của bạn.' },
 ]
 
 function TeamsLayout() {
@@ -38,6 +38,8 @@ function TeamsLayout() {
               <Route path="calls" element={<CallsPage />} />
               <Route path="whiteboard" element={<WhiteboardPage />} />
               <Route path="ai-assistant" element={<AiAssistantPage />} />
+              <Route path="profile" element={<AccountSecurityPage />} />
+              <Route path="settings" element={<AccountSecurityPage />} />
               {placeholderPages.map(({ path, title, description }) => (
                 <Route
                   key={path}
@@ -77,6 +79,7 @@ function App() {
               {/* Public Routes */}
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
               {/* Protected Dashboard Routes */}
               <Route

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
-import type { LoginPayload, RegisterPayload, User } from '../types/auth'
+import type { LoginPayload, RegisterPayload, User, VerifyRegisterOtpPayload } from '../types/auth'
 import type { UserPresenceStatus } from '../types/chat'
 import { authService } from '../services/authService'
 import { chatService } from '../services/chatService'
@@ -12,6 +12,8 @@ interface AuthContextType {
   isLoading: boolean
   login: (payload: LoginPayload) => Promise<void>
   register: (payload: RegisterPayload) => Promise<void>
+  completeRegistrationWithOtp: (payload: VerifyRegisterOtpPayload) => Promise<void>
+  updateUserLocal: (updatedUser: User) => void
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
   updateMyStatus: (status: UserPresenceStatus) => Promise<void>
@@ -139,6 +141,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(authData.user)
   }
 
+  const completeRegistrationWithOtp = async (payload: VerifyRegisterOtpPayload) => {
+    const authData = await authService.verifyRegistrationOtp(payload)
+    localStorage.setItem('token', authData.token)
+    localStorage.setItem('user', JSON.stringify(authData.user))
+    setToken(authData.token)
+    setUser(authData.user)
+  }
+
+  const updateUserLocal = useCallback((updatedUser: User) => {
+    setUser(updatedUser)
+    localStorage.setItem('user', JSON.stringify(updatedUser))
+  }, [])
+
   const handleLogout = async () => {
     await authService.logout()
     setToken(null)
@@ -169,6 +184,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         login: handleLogin,
         register: handleRegister,
+        completeRegistrationWithOtp,
+        updateUserLocal,
         logout: handleLogout,
         refreshUser,
         updateMyStatus,
