@@ -28,7 +28,6 @@ ENV UPLOAD_DIR=/app/uploads
 
 USER appuser
 EXPOSE 8080
-VOLUME ["/app/uploads"]
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
     CMD curl -fsS http://localhost:${PORT:-8080}/api/auth/health || exit 1
