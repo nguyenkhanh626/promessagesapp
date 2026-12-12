@@ -49,4 +49,24 @@ class IceServerConfigPropertiesTest {
         List<IceServerDto> stunOnly = props.toIceServerDtos();
         assertEquals(1, stunOnly.size());
     }
+
+    @Test
+    @DisplayName("toIceServerDtos - Hỗ trợ nhiều TURN URL phân tách bằng dấu phẩy")
+    void toIceServerDtos_CommaSeparatedTurnUrls_SplitsAllUrls() {
+        IceServerConfigProperties props = new IceServerConfigProperties();
+        props.setTurnUrl("turn:relay.example.com:80, turn:relay.example.com:80?transport=tcp, turns:relay.example.com:443?transport=tcp");
+        props.setTurnUsername("u1");
+        props.setTurnCredential("p1");
+
+        List<IceServerDto> servers = props.toIceServerDtos();
+        assertEquals(2, servers.size());
+        assertEquals(
+                List.of(
+                        "turn:relay.example.com:80",
+                        "turn:relay.example.com:80?transport=tcp",
+                        "turns:relay.example.com:443?transport=tcp"
+                ),
+                servers.get(1).getUrls()
+        );
+    }
 }

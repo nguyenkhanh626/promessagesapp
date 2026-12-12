@@ -3,7 +3,14 @@ import type { ApiResponse } from '../types/auth'
 import type { CallHistoryItem, CallStats } from '../types/calling'
 
 const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
-  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  {
+    urls: [
+      'stun:stun.l.google.com:19302',
+      'stun:stun1.l.google.com:19302',
+      'stun:stun2.l.google.com:19302',
+      'stun:stun.cloudflare.com:3478',
+    ],
+  },
 ]
 
 const LOCALHOST_ICE_URL_REGEX = /^(stun|turn|turns):(localhost|127\.0\.0\.1)(:|$)/i
@@ -30,7 +37,20 @@ function sanitizeIceServers(servers: RTCIceServer[]): RTCIceServer[] {
     })
     .filter((server): server is RTCIceServer => server !== null)
 
-  return filtered.length > 0 ? filtered : DEFAULT_ICE_SERVERS
+  if (filtered.length === 0) {
+    return DEFAULT_ICE_SERVERS
+  }
+
+  const hasCloudflareStun = filtered.some((server) => {
+    const urls = Array.isArray(server.urls) ? server.urls : [server.urls]
+    return urls.some((u) => u.includes('stun.cloudflare.com'))
+  })
+
+  if (!hasCloudflareStun) {
+    filtered.push({ urls: ['stun:stun2.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] })
+  }
+
+  return filtered
 }
 
 let cachedIceServers: RTCIceServer[] | null = null
