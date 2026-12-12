@@ -6,6 +6,33 @@ const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
 ]
 
+const LOCALHOST_ICE_URL_REGEX = /^(stun|turn|turns):(localhost|127\.0\.0\.1)(:|$)/i
+
+function sanitizeIceServers(servers: RTCIceServer[]): RTCIceServer[] {
+  const isRemoteHost =
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+
+  if (!isRemoteHost) {
+    return servers
+  }
+
+  const filtered = servers
+    .map((server) => {
+      const urls = Array.isArray(server.urls) ? server.urls : [server.urls]
+      const validUrls = urls.filter((url) => !LOCALHOST_ICE_URL_REGEX.test(url.trim()))
+      if (validUrls.length === 0) return null
+      return {
+        ...server,
+        urls: Array.isArray(server.urls) ? validUrls : validUrls[0],
+      }
+    })
+    .filter((server): server is RTCIceServer => server !== null)
+
+  return filtered.length > 0 ? filtered : DEFAULT_ICE_SERVERS
+}
+
 let cachedIceServers: RTCIceServer[] | null = null
 
 export const callService = {
@@ -20,8 +47,9 @@ export const callService = {
       const response = await apiClient.get<ApiResponse<{ iceServers: RTCIceServer[] }>>('/call/ice-servers')
       const servers = response.data?.data?.iceServers
       if (Array.isArray(servers) && servers.length > 0) {
-        cachedIceServers = servers
-        return servers
+        const sanitized = sanitizeIceServers(servers)
+        cachedIceServers = sanitized
+        return sanitized
       }
     } catch (err) {
       console.warn('⚠️ Không thể lấy ICE servers từ Backend, dùng STUN mặc định:', err)
