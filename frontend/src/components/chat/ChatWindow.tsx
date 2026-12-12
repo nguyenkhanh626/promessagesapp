@@ -20,6 +20,7 @@ import {
   Search,
   Send,
   Smile,
+  SmilePlus,
   Sparkles,
   Users,
   Video,
@@ -35,6 +36,7 @@ import { chatService } from '../../services/chatService'
 import { STATUS_CONFIG } from './UserDirectoryModal'
 import { AiMessageContent } from './AiMessageContent'
 import { ChatSummaryModal } from './ChatSummaryModal'
+import { EmojiPickerPopover } from './EmojiPickerPopover'
 import { SmartReplyBar } from './SmartReplyBar'
 import { isPdfFile, type PreviewableFile } from './FilePreviewModal'
 
@@ -123,6 +125,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [isSearchingMessages, setIsSearchingMessages] = useState(false)
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null)
   const [activeRoomCount, setActiveRoomCount] = useState<number>(0)
+  const [showComposerEmojiPicker, setShowComposerEmojiPicker] = useState(false)
+  const [activeReactionPickerMessageId, setActiveReactionPickerMessageId] = useState<string | null>(null)
 
   const messageListRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -202,6 +206,12 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     }
   }, [aiMessages])
 
+  const focusMessageInput = () => {
+    requestAnimationFrame(() => {
+      inputRef.current?.focus()
+    })
+  }
+
   useEffect(() => {
     aiRequestRef.current?.abort()
     aiRequestRef.current = null
@@ -224,9 +234,14 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     setMessageSearchQuery('')
     setSearchedMessages([])
     setHighlightedMessageId(null)
+    setShowComposerEmojiPicker(false)
+    setActiveReactionPickerMessageId(null)
     lastBottomMessageIdRef.current = null
     prevScrollHeightRef.current = null
     isTypingSentRef.current = false
+    if (conversation?.id) {
+      focusMessageInput()
+    }
   }, [conversation?.id])
 
   const handleLoadOlderClick = async () => {
@@ -330,6 +345,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     } else {
       setFilePreviewUrl(null)
     }
+    focusMessageInput()
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -413,10 +429,37 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     inputRef.current?.focus()
   }
 
+  const handleInsertComposerEmoji = (emoji: string) => {
+    const inputEl = inputRef.current
+    if (inputEl) {
+      const start = inputEl.selectionStart ?? inputText.length
+      const end = inputEl.selectionEnd ?? inputText.length
+      const nextValue = inputText.slice(0, start) + emoji + inputText.slice(end)
+      setInputText(nextValue)
+      emitTyping(true)
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current)
+      typingTimeoutRef.current = setTimeout(() => {
+        emitTyping(false)
+      }, 2500)
+      requestAnimationFrame(() => {
+        inputEl.focus()
+        const nextCursor = start + emoji.length
+        inputEl.setSelectionRange(nextCursor, nextCursor)
+      })
+    } else {
+      setInputText((prev) => prev + emoji)
+      focusMessageInput()
+    }
+  }
+
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
-    if ((!inputText.trim() && !selectedFile) || isSending) return
+    if ((!inputText.trim() && !selectedFile) || isSending) {
+      focusMessageInput()
+      return
+    }
 
+    setShowComposerEmojiPicker(false)
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current)
     emitTyping(false)
 
@@ -425,8 +468,12 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
     if (!fileToSend && /^@AI-Assistant\b/i.test(textToSend)) {
       const question = textToSend.replace(/^@AI-Assistant\b\s*/i, '').trim()
-      if (!question || !conversation || isAiSending) return
+      if (!question || !conversation || isAiSending) {
+        focusMessageInput()
+        return
+      }
       setInputText('')
+      focusMessageInput()
       setAiError(null)
       setIsAiSending(true)
       const requestId = crypto.randomUUID()
@@ -462,6 +509,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           aiRequestRef.current = null
           setIsAiSending(false)
         }
+        focusMessageInput()
       }
       return
     }
@@ -477,11 +525,19 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       clearSelectedFile()
     } catch {
       // Giữ nguyên nội dung và tệp đính kèm để người dùng có thể gửi lại khi có lỗi mạng/dung lượng
+    } finally {
+      focusMessageInput()
     }
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Escape' && showComposerEmojiPicker) {
+      e.preventDefault()
+      setShowComposerEmojiPicker(false)
+      focusMessageInput()
+      return
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       handleSend()
     }
@@ -993,19 +1049,47 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             const reactions = msg.reactions || []
 
             const quickActionToolbar = (
-              <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 px-1.5 py-1 rounded-full bg-[#26262c] border border-[#3c3c46] shadow-lg transition-opacity shrink-0 mb-1">
-                {onToggleReaction &&
-                  QUICK_EMOJIS.map((emoji) => (
+              <div className="relative opacity-0 group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 px-1.5 py-1 rounded-full bg-[#26262c] border border-[#3c3c46] shadow-lg transition-opacity shrink-0 mb-1">
+                {onToggleReaction && (
+                  <>
+                    {QUICK_EMOJIS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => onToggleReaction(msg.id, emoji)}
+                        className="h-6 w-6 rounded-full hover:bg-[#3a3a44] hover:scale-115 flex items-center justify-center text-sm transition-transform"
+                        title={`Thả cảm xúc ${emoji}`}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
                     <button
-                      key={emoji}
                       type="button"
-                      onClick={() => onToggleReaction(msg.id, emoji)}
-                      className="h-6 w-6 rounded-full hover:bg-[#3a3a44] hover:scale-115 flex items-center justify-center text-sm transition-transform"
-                      title={`Thả cảm xúc ${emoji}`}
+                      data-emoji-toggle="true"
+                      onClick={() =>
+                        setActiveReactionPickerMessageId((prev) => (prev === msg.id ? null : msg.id))
+                      }
+                      className={`h-6 w-6 rounded-full flex items-center justify-center transition-colors ${
+                        activeReactionPickerMessageId === msg.id
+                          ? 'bg-[#5B5FC7]/30 text-[#a5a9ff]'
+                          : 'text-gray-300 hover:text-white hover:bg-[#3a3a44]'
+                      }`}
+                      title="Chọn thêm biểu cảm khác"
                     >
-                      {emoji}
+                      <SmilePlus size={13} />
                     </button>
-                  ))}
+                    {activeReactionPickerMessageId === msg.id && (
+                      <EmojiPickerPopover
+                        align={isMe ? 'right' : 'left'}
+                        onSelectEmoji={(emoji) => {
+                          onToggleReaction(msg.id, emoji)
+                          setActiveReactionPickerMessageId(null)
+                        }}
+                        onClose={() => setActiveReactionPickerMessageId(null)}
+                      />
+                    )}
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1410,7 +1494,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
         <form onSubmit={handleSend} className="flex items-center gap-2">
           <div
-            className={`flex-1 flex items-center bg-[#181818] border rounded-xl px-4 py-2 transition-colors ${
+            className={`relative flex-1 flex items-center bg-[#181818] border rounded-xl px-4 py-2 transition-colors ${
               isImportant
                 ? 'border-rose-500 ring-1 ring-rose-500/40'
                 : 'border-[#383838] focus-within:border-[#5B5FC7]'
@@ -1428,18 +1512,22 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               onChange={handleInputChange}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
+              autoFocus
               placeholder={
                 selectedFile
                   ? 'Thêm chú thích cho tệp đính kèm (Enter để gửi)...'
                   : 'Nhập tin nhắn hoặc @AI-Assistant để hỏi AI...'
               }
-              disabled={isSending}
               className="flex-1 bg-transparent text-sm text-white placeholder-gray-500 focus:outline-none"
             />
             <div className="flex items-center gap-1.5 text-gray-400 shrink-0 ml-2">
               <button
                 type="button"
-                onClick={() => setIsImportant((prev) => !prev)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setIsImportant((prev) => !prev)
+                  focusMessageInput()
+                }}
                 className={`p-1 rounded transition-colors ${
                   isImportant
                     ? 'bg-rose-500/25 text-rose-300 hover:bg-rose-500/35'
@@ -1451,9 +1539,13 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setInputText((current) => (
-                  current.startsWith('@AI-Assistant ') ? current : `@AI-Assistant ${current}`
-                ))}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setInputText((current) =>
+                    current.startsWith('@AI-Assistant ') ? current : `@AI-Assistant ${current}`
+                  )
+                  focusMessageInput()
+                }}
                 disabled={isAiSending || isSending || !!selectedFile}
                 className="inline-flex items-center gap-1 rounded-md bg-[#5B5FC7]/20 px-2 py-1 text-[11px] font-semibold text-[#b8baff] hover:bg-[#5B5FC7]/35 disabled:opacity-50"
                 title="Hỏi AI về cuộc trò chuyện"
@@ -1463,6 +1555,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               </button>
               <button
                 type="button"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => imageInputRef.current?.click()}
                 className="hover:text-white p-1 rounded transition-colors"
                 title="Gửi hình ảnh"
@@ -1471,6 +1564,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               </button>
               <button
                 type="button"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => fileInputRef.current?.click()}
                 className="hover:text-white p-1 rounded transition-colors"
                 title="Đính kèm tệp tài liệu"
@@ -1479,16 +1573,39 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               </button>
               <button
                 type="button"
-                className="hover:text-white p-1 rounded transition-colors"
-                title="Biểu cảm"
+                data-emoji-toggle="true"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setActiveReactionPickerMessageId(null)
+                  setShowComposerEmojiPicker((prev) => !prev)
+                  focusMessageInput()
+                }}
+                className={`p-1 rounded transition-colors ${
+                  showComposerEmojiPicker
+                    ? 'bg-[#5B5FC7]/25 text-[#a5a9ff]'
+                    : 'hover:text-white'
+                }`}
+                title="Chèn biểu tượng cảm xúc"
               >
                 <Smile size={18} />
               </button>
             </div>
+
+            {showComposerEmojiPicker && (
+              <EmojiPickerPopover
+                align="right"
+                onSelectEmoji={handleInsertComposerEmoji}
+                onClose={() => {
+                  setShowComposerEmojiPicker(false)
+                  focusMessageInput()
+                }}
+              />
+            )}
           </div>
 
           <button
             type="submit"
+            onMouseDown={(e) => e.preventDefault()}
             disabled={(!inputText.trim() && !selectedFile) || isSending || isAiSending}
             className="h-10 w-10 rounded-xl bg-[#5B5FC7] hover:bg-[#4f52b2] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-md active:scale-95 shrink-0"
             title="Gửi tin nhắn (Enter)"
