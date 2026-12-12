@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 @Data
@@ -30,11 +31,17 @@ public class IceServerConfigProperties {
                     .build());
         }
         if (turnUrl != null && !turnUrl.isBlank()) {
-            servers.add(IceServerDto.builder()
-                    .urls(List.of(turnUrl.trim()))
-                    .username(turnUsername)
-                    .credential(turnCredential)
-                    .build());
+            List<String> turnUrls = Arrays.stream(turnUrl.split(","))
+                    .map(String::trim)
+                    .filter(u -> !u.isEmpty())
+                    .toList();
+            if (!turnUrls.isEmpty()) {
+                servers.add(IceServerDto.builder()
+                        .urls(turnUrls)
+                        .username(turnUsername)
+                        .credential(turnCredential)
+                        .build());
+            }
         }
         return servers;
     }

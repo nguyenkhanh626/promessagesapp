@@ -43,10 +43,10 @@ app:
     stun-urls:
       - "stun:stun.l.google.com:19302"
       - "stun:stun1.l.google.com:19302"
-      - "${STUN_LOCAL_URL:stun:localhost:3478}"
-    turn-url: ${TURN_URL:turn:localhost:3478}
-    turn-username: ${TURN_USERNAME:promessages}
-    turn-credential: ${TURN_CREDENTIAL:promessages123}
+      - "${STUN_LOCAL_URL:stun:stun.relay.metered.ca:80}"
+    turn-url: ${TURN_URL:turn:global.relay.metered.ca:80,turn:global.relay.metered.ca:80?transport=tcp,turn:global.relay.metered.ca:443,turns:global.relay.metered.ca:443?transport=tcp}
+    turn-username: ${TURN_USERNAME:87a64b9007d48e038fdbd1a0}
+    turn-credential: ${TURN_CREDENTIAL:tg5+oaP5mQzTeqPr}
 
 gemini:
   api-key: ${GEMINI_API_KEY:}

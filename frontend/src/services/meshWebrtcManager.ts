@@ -7,7 +7,9 @@ const DEFAULT_RTC_CONFIG: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
   ],
+  iceCandidatePoolSize: 4,
 }
 
 export interface MeshPeerCallbacks {
@@ -26,7 +28,7 @@ export class MeshWebRtcManager {
 
   public setIceServers(iceServers: RTCIceServer[]) {
     if (Array.isArray(iceServers) && iceServers.length > 0) {
-      this.rtcConfig = { iceServers }
+      this.rtcConfig = { iceServers, iceCandidatePoolSize: 4 }
     }
   }
 

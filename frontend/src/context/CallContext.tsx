@@ -756,6 +756,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     callModeRef.current = 'GROUP'
     groupLocalStreamRef.current = stream
+    const iceServers = await callService.getIceServers()
+    meshWebrtcManager.setIceServers(iceServers)
     meshWebrtcManager.setLocalStream(stream)
 
     setCallMode('GROUP')
@@ -781,6 +783,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCurrentCallType(type)
     setTargetUser(target)
     setCallStatus('OUTGOING_RINGING')
+
+    // Đảm bảo đã nạp cấu hình ICE Servers (STUN/TURN) trước khi tạo PeerConnection
+    const iceServers = await callService.getIceServers()
+    webrtcManager.setIceServers(iceServers)
 
     // Khởi tạo WebRTC Peer
     webrtcManager.init(
@@ -838,6 +844,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       rejectCall()
       return
     }
+
+    // Đảm bảo đã nạp cấu hình ICE Servers (STUN/TURN) trước khi tạo PeerConnection
+    const iceServers = await callService.getIceServers()
+    webrtcManager.setIceServers(iceServers)
 
     // Khởi tạo WebRTC Peer
     webrtcManager.init(
