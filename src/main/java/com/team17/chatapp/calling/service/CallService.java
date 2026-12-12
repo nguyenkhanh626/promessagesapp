@@ -9,11 +9,14 @@ import com.team17.chatapp.calling.repository.CallParticipantRepository;
 import com.team17.chatapp.calling.repository.CallSessionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -203,9 +206,64 @@ public class CallService {
         Optional<CallSession> optionalSession = callSessionRepository.findByRoomId(roomId);
         if (optionalSession.isEmpty()) return null;
 
-        CallSession session = optionalSession.get();
-        session.setStatus(CallStatus.ENDED);
+        CallSession saved = closeActiveSession(optionalSession.get(), LocalDateTime.now());
+
+        log.info("⏹️ [CallService] Cuộc gọi '{}' (Room: '{}') đã kết thúc. Tổng thời lượng: {} giây",
+                saved.getId(), roomId, saved.getDurationSeconds());
+
+        return saved;
+    }
+
+    /**
+     * Đóng toàn bộ các phiên cuộc gọi đang bị treo (RINGING/CONNECTED) khi server khởi động lại.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public int endAllActiveCallsOnStartup() {
         LocalDateTime now = LocalDateTime.now();
+        List<CallSession> staleSessions = new ArrayList<>();
+        staleSessions.addAll(callSessionRepository.findByStatus(CallStatus.RINGING));
+        staleSessions.addAll(callSessionRepository.findByStatus(CallStatus.CONNECTED));
+
+        for (CallSession session : staleSessions) {
+            closeActiveSession(session, now);
+        }
+
+        if (!staleSessions.isEmpty()) {
+            log.info("🧹 [CallService] Đã tự động đóng {} phiên cuộc gọi bị treo khi khởi động server.", staleSessions.size());
+        }
+        return staleSessions.size();
+    }
+
+    /**
+     * Kết thúc các cuộc gọi 1-1 đang hoạt động của người dùng (ví dụ khi mất kết nối WebSocket / đóng tab).
+     */
+    @Transactional
+    public List<CallSession> endActiveCallsForUser(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return List.of();
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        List<CallSession> activeSessions = callSessionRepository.findActiveSessionsByUserId(userId, ACTIVE_CALL_STATUSES);
+        List<CallSession> closedSessions = new ArrayList<>();
+
+        for (CallSession session : activeSessions) {
+            if (Boolean.TRUE.equals(session.getIsGroup())) {
+                continue;
+            }
+            closedSessions.add(closeActiveSession(session, now));
+        }
+
+        if (!closedSessions.isEmpty()) {
+            log.info("🧹 [CallService] Đã tự động kết thúc {} cuộc gọi 1-1 đang mở của user '{}' do mất kết nối.",
+                    closedSessions.size(), userId);
+        }
+        return closedSessions;
+    }
+
+    private CallSession closeActiveSession(CallSession session, LocalDateTime now) {
+        session.setStatus(CallStatus.ENDED);
         session.setEndedAt(now);
 
         if (session.getStartedAt() != null) {
@@ -216,10 +274,6 @@ public class CallService {
         }
 
         closeParticipants(session.getId(), now);
-
-        log.info("⏹️ [CallService] Cuộc gọi '{}' (Room: '{}') đã kết thúc. Tổng thời lượng: {} giây",
-                session.getId(), roomId, session.getDurationSeconds());
-
         return callSessionRepository.save(session);
     }
 

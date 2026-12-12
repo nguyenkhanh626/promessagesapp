@@ -16,6 +16,7 @@ export class WebRtcManager {
   private peerConnection: RTCPeerConnection | null = null
   private localStream: MediaStream | null = null
   private remoteStream: MediaStream | null = null
+  private pendingIceCandidates: RTCIceCandidateInit[] = []
   private onRemoteStreamCallback: ((stream: MediaStream) => void) | null = null
   private onIceCandidateCallback: ((candidate: RTCIceCandidate) => void) | null = null
   private onIceStateCallback: ((state: RTCIceConnectionState) => void) | null = null
@@ -211,6 +212,7 @@ export class WebRtcManager {
     }
 
     await this.peerConnection.setRemoteDescription(new RTCSessionDescription(offer))
+    await this.flushPendingIceCandidates()
     const answer = await this.peerConnection.createAnswer()
     await this.peerConnection.setLocalDescription(answer)
     return answer
@@ -226,14 +228,18 @@ export class WebRtcManager {
 
     if (this.peerConnection.signalingState !== 'stable') {
       await this.peerConnection.setRemoteDescription(new RTCSessionDescription(answer))
+      await this.flushPendingIceCandidates()
     }
   }
 
   /**
-   * Nạp ICE Candidate nhận từ đối phương
+   * Nạp ICE Candidate nhận từ đối phương (hàng đợi nếu chưa có remoteDescription)
    */
   public async addIceCandidate(candidate: RTCIceCandidateInit): Promise<void> {
-    if (!this.peerConnection) return
+    if (!this.peerConnection || !this.peerConnection.remoteDescription) {
+      this.pendingIceCandidates.push(candidate)
+      return
+    }
     try {
       await this.peerConnection.addIceCandidate(new RTCIceCandidate(candidate))
     } catch (e) {
@@ -241,10 +247,26 @@ export class WebRtcManager {
     }
   }
 
+  private async flushPendingIceCandidates(): Promise<void> {
+    if (!this.peerConnection || this.pendingIceCandidates.length === 0) return
+
+    const queued = [...this.pendingIceCandidates]
+    this.pendingIceCandidates = []
+
+    for (const candidate of queued) {
+      try {
+        await this.peerConnection.addIceCandidate(new RTCIceCandidate(candidate))
+      } catch (e) {
+        console.warn('Không thể nạp ICE Candidate từ hàng đợi:', e)
+      }
+    }
+  }
+
   /**
    * Đóng kết nối WebRTC và dọn dẹp tài nguyên
    */
   public close() {
+    this.pendingIceCandidates = []
     if (this.peerConnection) {
       this.peerConnection.ontrack = null
       this.peerConnection.onicecandidate = null

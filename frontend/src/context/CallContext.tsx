@@ -103,6 +103,25 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     stopStream,
   } = useMediaStream()
 
+  const stateRef = useRef({
+    callStatus,
+    user,
+    targetUser,
+    caller,
+    currentRoomId,
+    currentCallType,
+    isScreenSharing,
+  })
+  stateRef.current = {
+    callStatus,
+    user,
+    targetUser,
+    caller,
+    currentRoomId,
+    currentCallType,
+    isScreenSharing,
+  }
+
   // Khởi tạo thẻ audio ngầm để phát âm thanh đối phương
   useEffect(() => {
     const audio = document.createElement('audio')
@@ -256,15 +275,24 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Lắng nghe các bản tin Signaling từ WebSocket
   useEffect(() => {
     const unsubscribe = signalingService.subscribe(async (msg: SignalMessage) => {
+      const {
+        callStatus: activeCallStatus,
+        user: activeUser,
+        targetUser: activeTargetUser,
+        caller: activeCaller,
+        currentRoomId: activeRoomId,
+        currentCallType: activeCallType,
+        isScreenSharing: activeScreenSharing,
+      } = stateRef.current
       console.log('📥 [CallContext] Nhận Signal:', msg.type, msg)
 
       switch (msg.type) {
         case 'CALL_INVITE': {
           // Nếu đang bận gọi, tự động từ chối bằng CALL_BUSY
-          if (callStatus !== 'IDLE') {
+          if (activeCallStatus !== 'IDLE') {
             signalingService.sendSignal({
               type: 'CALL_BUSY',
-              senderId: user?.id || 'me',
+              senderId: activeUser?.id || 'me',
               receiverId: msg.senderId,
               roomId: msg.roomId,
               payload: { reason: 'User is busy' },
@@ -292,13 +320,13 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           try {
             // Người gọi tạo WebRTC Offer (hỗ trợ cả Video) và gửi sang đối phương
-            const offer = await webrtcManager.createOffer(currentCallType === 'VIDEO')
+            const offer = await webrtcManager.createOffer(activeCallType === 'VIDEO')
             signalingService.sendSignal({
               type: 'CALL_OFFER',
-              senderId: user?.id || 'me',
-              receiverId: targetUser?.id || msg.senderId,
-              roomId: currentRoomId || msg.roomId,
-              callType: currentCallType,
+              senderId: activeUser?.id || 'me',
+              receiverId: activeTargetUser?.id || msg.senderId,
+              roomId: activeRoomId || msg.roomId,
+              callType: activeCallType,
               payload: offer,
             })
           } catch (err) {
@@ -310,7 +338,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         case 'CALL_OFFER': {
           if (callModeRef.current === 'GROUP') {
-            const roomId = currentRoomId || msg.roomId || ''
+            const roomId = activeRoomId || msg.roomId || ''
             try {
               setParticipants((prev) => {
                 if (prev.some((p) => p.userId === msg.senderId)) return prev
@@ -330,8 +358,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
               if (answer) {
                 signalingService.sendSignal({
                   type: 'CALL_ANSWER',
-                  senderId: user?.id || 'me',
-                  senderName: user?.displayName,
+                  senderId: activeUser?.id || 'me',
+                  senderName: activeUser?.displayName,
                   receiverId: msg.senderId,
                   roomId,
                   payload: answer,
@@ -351,9 +379,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const answer = await webrtcManager.handleOfferAndCreateAnswer(msg.payload)
             signalingService.sendSignal({
               type: 'CALL_ANSWER',
-              senderId: user?.id || 'me',
-              receiverId: caller?.id || msg.senderId,
-              roomId: currentRoomId || msg.roomId,
+              senderId: activeUser?.id || 'me',
+              receiverId: activeCaller?.id || msg.senderId,
+              roomId: activeRoomId || msg.roomId,
               payload: answer,
             })
             setCallStatus('CONNECTED')
@@ -396,7 +424,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         case 'ICE_RESTART': {
           if (!msg.payload) break
-          const roomId = currentRoomId || msg.roomId || ''
+          const roomId = activeRoomId || msg.roomId || ''
           setIsReconnecting(true)
           try {
             if (callModeRef.current === 'GROUP') {
@@ -404,7 +432,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
               if (answer) {
                 signalingService.sendSignal({
                   type: 'CALL_ANSWER',
-                  senderId: user?.id || 'me',
+                  senderId: activeUser?.id || 'me',
                   receiverId: msg.senderId,
                   roomId,
                   payload: answer,
@@ -414,7 +442,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
               const answer = await webrtcManager.handleOfferAndCreateAnswer(msg.payload)
               signalingService.sendSignal({
                 type: 'CALL_ANSWER',
-                senderId: user?.id || 'me',
+                senderId: activeUser?.id || 'me',
                 receiverId: msg.senderId,
                 roomId,
                 payload: answer,
@@ -429,7 +457,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         case 'CAMERA_TOGGLE': {
           if (msg.payload && typeof msg.payload.enabled === 'boolean') {
             if (callModeRef.current === 'GROUP') {
-              if (msg.senderId !== user?.id) {
+              if (msg.senderId !== activeUser?.id) {
                 setParticipants((prev) =>
                   prev.map((p) =>
                     p.userId === msg.senderId ? { ...p, isCameraOff: !msg.payload.enabled } : p
@@ -446,7 +474,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         case 'MIC_TOGGLE': {
           if (msg.payload && typeof msg.payload.enabled === 'boolean') {
             if (callModeRef.current === 'GROUP') {
-              if (msg.senderId !== user?.id) {
+              if (msg.senderId !== activeUser?.id) {
                 setParticipants((prev) =>
                   prev.map((p) =>
                     p.userId === msg.senderId ? { ...p, isMuted: !msg.payload.enabled } : p
@@ -470,11 +498,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
               }))
             )
             // Nếu người khác trong nhóm bấm chia sẻ màn hình khi mình đang chia sẻ -> tự dừng phía mình
-            if (msg.senderId !== user?.id && isScreenSharing) {
+            if (msg.senderId !== activeUser?.id && activeScreenSharing) {
               const camTrack = stopScreenShare()
               await meshWebrtcManager.replaceTrackForAllPeers('video', camTrack, false)
             }
-          } else if (msg.senderId !== user?.id) {
+          } else if (msg.senderId !== activeUser?.id) {
             setIsRemoteCameraOff(false)
           }
           break
@@ -494,7 +522,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         case 'JOIN_ROOM': {
           if (callModeRef.current !== 'GROUP') break
-          const roomId = msg.roomId || currentRoomId || ''
+          const roomId = msg.roomId || activeRoomId || ''
           const existingList: Array<{ userId: string; displayName?: string; avatarUrl?: string }> =
             msg.payload?.participants || []
           const existingSharer: string = msg.payload?.activeScreenSharerId || ''
@@ -504,7 +532,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
 
           const initialParticipants: GroupParticipant[] = existingList
-            .filter((p) => p.userId !== user?.id && p.userId !== user?.email)
+            .filter((p) => p.userId !== activeUser?.id && p.userId !== activeUser?.email)
             .map((p) => ({
               userId: p.userId,
               displayName: p.displayName || p.userId,
@@ -526,10 +554,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
               if (offer) {
                 signalingService.sendSignal({
                   type: 'CALL_OFFER',
-                  senderId: user?.id || 'me',
+                  senderId: activeUser?.id || 'me',
                   receiverId: peer.userId,
                   roomId,
-                  callType: currentCallType,
+                  callType: activeCallType,
                   payload: offer,
                 })
               }
@@ -543,7 +571,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         case 'USER_JOINED': {
           if (callModeRef.current !== 'GROUP') break
           const joinedId = msg.payload?.joinedUserId || msg.senderId
-          if (!joinedId || joinedId === user?.id || joinedId === user?.email) break
+          if (!joinedId || joinedId === activeUser?.id || joinedId === activeUser?.email) break
 
           const profile = msg.payload?.participant
           setParticipants((prev) => {
@@ -576,8 +604,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         case 'ROOM_FULL': {
           const reason = msg.payload?.reason || 'Phòng họp đã đạt giới hạn tối đa 5 thành viên.'
           setErrorMessage(reason)
-          if (currentRoomId) {
-            signalingService.unsubscribeFromRoom(currentRoomId)
+          if (activeRoomId) {
+            signalingService.unsubscribeFromRoom(activeRoomId)
           }
           cleanupCallState()
           break
@@ -625,18 +653,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       unsubscribe()
     }
-  }, [
-    callStatus,
-    user,
-    targetUser,
-    caller,
-    currentRoomId,
-    currentCallType,
-    isScreenSharing,
-    stopScreenShare,
-    initMeshPeerConnection,
-    cleanupCallState,
-  ])
+  }, [stopScreenShare, initMeshPeerConnection, cleanupCallState])
 
   // Tự động phát hiện rớt mạng và kích hoạt ICE Restart (1-1 & Nhóm)
   useEffect(() => {

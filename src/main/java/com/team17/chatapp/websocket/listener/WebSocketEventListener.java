@@ -1,5 +1,8 @@
 package com.team17.chatapp.websocket.listener;
 
+import com.team17.chatapp.auth.repository.UserRepository;
+import com.team17.chatapp.calling.entity.CallSession;
+import com.team17.chatapp.calling.service.CallService;
 import com.team17.chatapp.calling.service.GroupCallLifecycleService;
 import com.team17.chatapp.chat.service.PresenceService;
 import com.team17.chatapp.websocket.dto.SignalMessage;
@@ -19,8 +22,11 @@ import org.springframework.web.socket.messaging.SessionSubscribeEvent;
 import java.security.Principal;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Lắng nghe và xử lý các sự kiện vòng đời kết nối WebSocket STOMP
@@ -37,6 +43,12 @@ public class WebSocketEventListener {
 
     @Autowired(required = false)
     private GroupCallLifecycleService groupCallLifecycleService;
+
+    @Autowired(required = false)
+    private CallService callService;
+
+    @Autowired(required = false)
+    private UserRepository userRepository;
 
     /**
      * Sự kiện khi Client thiết lập kết nối STOMP thành công
@@ -87,6 +99,26 @@ public class WebSocketEventListener {
                     groupCallLifecycleService.notifyGroupCallEnded(roomId, userId);
                 }
             }
+
+            if (callService != null) {
+                String resolvedUserId = resolveToUserId(userId);
+                List<CallSession> endedCalls = callService.endActiveCallsForUser(resolvedUserId);
+                for (CallSession endedCall : endedCalls) {
+                    String peerId = resolvedUserId.equals(endedCall.getInitiatorId())
+                            ? endedCall.getReceiverId()
+                            : endedCall.getInitiatorId();
+                    if (peerId != null && !peerId.isBlank()) {
+                        SignalMessage endMsg = SignalMessage.builder()
+                                .type(SignalType.CALL_END)
+                                .senderId(resolvedUserId)
+                                .receiverId(peerId)
+                                .roomId(endedCall.getRoomId())
+                                .timestamp(Instant.now())
+                                .build();
+                        sendSignalToPeer(peerId, endMsg);
+                    }
+                }
+            }
         }
 
         log.info("🔴 [WebSocket DISCONNECT] Phiên đã ngắt kết nối: sessionId='{}', user='{}' | Còn lại: {} sessions",
@@ -111,6 +143,38 @@ public class WebSocketEventListener {
         // để tránh race-condition lỡ mất bản tin ONLINE lúc mới bắt tay CONNECT.
         if ("/topic/presence".equals(destination) && user != null && user.getName() != null) {
             presenceService.handleUserConnected(user.getName());
+        }
+    }
+
+    private String resolveToUserId(String identifier) {
+        if (identifier == null || identifier.isBlank()) return identifier;
+        try {
+            return UUID.fromString(identifier).toString();
+        } catch (IllegalArgumentException e) {
+            if (userRepository != null) {
+                return userRepository.findByEmail(identifier.trim().toLowerCase())
+                        .map(u -> u.getId().toString())
+                        .orElse(identifier);
+            }
+            return identifier;
+        }
+    }
+
+    private void sendSignalToPeer(String peerId, SignalMessage message) {
+        Set<String> destinations = new HashSet<>();
+        destinations.add(peerId);
+        if (userRepository != null) {
+            try {
+                UUID uuid = UUID.fromString(peerId);
+                userRepository.findById(uuid).ifPresent(u -> {
+                    if (u.getEmail() != null) destinations.add(u.getEmail());
+                });
+            } catch (IllegalArgumentException ignored) {
+                // peerId không phải UUID, giữ nguyên định danh gốc
+            }
+        }
+        for (String dest : destinations) {
+            messagingTemplate.convertAndSendToUser(dest, "/queue/signals", message);
         }
     }
 }

@@ -294,4 +294,70 @@ class CallServiceTest {
         assertEquals(CallStatus.ENDED, ended.getStatus());
         assertTrue(ended.getDurationSeconds() >= 45);
     }
+
+    @Test
+    @DisplayName("Khởi động server -> Tự động đóng toàn bộ phiên RINGING và CONNECTED bị treo")
+    void endAllActiveCallsOnStartup_ClosesStaleSessions() {
+        CallSession ringing = CallSession.builder()
+                .initiatorId(callerId)
+                .receiverId(calleeId)
+                .roomId("room-ringing")
+                .status(CallStatus.RINGING)
+                .build();
+        ringing.setId(UUID.randomUUID());
+
+        CallSession connected = CallSession.builder()
+                .initiatorId(callerId)
+                .receiverId(calleeId)
+                .roomId("room-connected")
+                .status(CallStatus.CONNECTED)
+                .startedAt(LocalDateTime.now().minusSeconds(20))
+                .build();
+        connected.setId(UUID.randomUUID());
+
+        when(callSessionRepository.findByStatus(CallStatus.RINGING)).thenReturn(java.util.List.of(ringing));
+        when(callSessionRepository.findByStatus(CallStatus.CONNECTED)).thenReturn(java.util.List.of(connected));
+        when(callParticipantRepository.findByCallSessionId(any())).thenReturn(Collections.emptyList());
+        when(callSessionRepository.save(any(CallSession.class))).thenAnswer(i -> i.getArgument(0));
+
+        int closed = callService.endAllActiveCallsOnStartup();
+
+        assertEquals(2, closed);
+        assertEquals(CallStatus.ENDED, ringing.getStatus());
+        assertEquals(0L, ringing.getDurationSeconds());
+        assertEquals(CallStatus.ENDED, connected.getStatus());
+        assertTrue(connected.getDurationSeconds() >= 20);
+    }
+
+    @Test
+    @DisplayName("Mất kết nối WebSocket -> Chỉ đóng các cuộc gọi 1-1 đang mở của user, bỏ qua group call")
+    void endActiveCallsForUser_ClosesOnlyDirectCalls() {
+        CallSession directCall = CallSession.builder()
+                .initiatorId(callerId)
+                .receiverId(calleeId)
+                .roomId("room-direct")
+                .isGroup(false)
+                .status(CallStatus.RINGING)
+                .build();
+        directCall.setId(UUID.randomUUID());
+
+        CallSession groupCall = CallSession.builder()
+                .initiatorId(callerId)
+                .roomId("room-group")
+                .isGroup(true)
+                .status(CallStatus.CONNECTED)
+                .build();
+        groupCall.setId(UUID.randomUUID());
+
+        when(callSessionRepository.findActiveSessionsByUserId(eq(callerId), anyCollection()))
+                .thenReturn(java.util.List.of(directCall, groupCall));
+        when(callParticipantRepository.findByCallSessionId(directCall.getId())).thenReturn(Collections.emptyList());
+        when(callSessionRepository.save(any(CallSession.class))).thenAnswer(i -> i.getArgument(0));
+
+        var closed = callService.endActiveCallsForUser(callerId);
+
+        assertEquals(1, closed.size());
+        assertEquals(CallStatus.ENDED, directCall.getStatus());
+        assertEquals(CallStatus.CONNECTED, groupCall.getStatus());
+    }
 }
