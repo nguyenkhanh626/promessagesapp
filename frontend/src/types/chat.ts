@@ -22,6 +22,7 @@ export interface ReplyPreview {
   content: string
   messageType: 'TEXT' | 'IMAGE' | 'FILE' | 'SYSTEM'
   fileName?: string
+  recalled?: boolean
 }
 
 export interface PagedMessagesResponse {
@@ -49,6 +50,10 @@ export interface Message {
   pinnedByName?: string
   pinnedAt?: string
   important?: boolean
+  edited?: boolean
+  editedAt?: string
+  recalled?: boolean
+  recalledAt?: string
   replyToId?: string
   replyTo?: ReplyPreview
   reactions?: MessageReactionSummary[]
@@ -64,6 +69,8 @@ export interface ConversationMember {
   status?: UserPresenceStatus
   role: 'ADMIN' | 'MEMBER'
   joinedAt: string
+  lastReadAt?: string
+  lastReadMessageId?: string
 }
 
 export interface Conversation {
@@ -77,6 +84,7 @@ export interface Conversation {
   memberCount: number
   currentUserRole?: 'ADMIN' | 'MEMBER'
   members?: ConversationMember[]
+  unreadCount?: number
 }
 
 export interface SendMessagePayload {
@@ -142,4 +150,20 @@ export interface TypingEvent {
   displayName: string
   avatarUrl?: string
   typing: boolean
+}
+
+export interface MessageUpdateEvent {
+  eventType: 'EDITED' | 'RECALLED'
+  conversationId: string
+  messageId: string
+  message: Message
+}
+
+export interface ReadReceiptEvent {
+  conversationId: string
+  userId: string
+  displayName: string
+  avatarUrl?: string
+  lastReadAt: string
+  lastReadMessageId?: string
 }

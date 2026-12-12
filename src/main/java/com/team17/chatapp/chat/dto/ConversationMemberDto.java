@@ -26,6 +26,8 @@ public class ConversationMemberDto {
     private UserStatus status;
     private MemberRole role;
     private LocalDateTime joinedAt;
+    private LocalDateTime lastReadAt;
+    private UUID lastReadMessageId;
 
     public static ConversationMemberDto from(ConversationMember member, User user) {
         return ConversationMemberDto.builder()
@@ -37,6 +39,8 @@ public class ConversationMemberDto {
                 .status(user != null ? user.getStatus() : UserStatus.OFFLINE)
                 .role(member.getRole())
                 .joinedAt(member.getJoinedAt())
+                .lastReadAt(member.getLastReadAt())
+                .lastReadMessageId(member.getLastReadMessageId())
                 .build();
     }
 }

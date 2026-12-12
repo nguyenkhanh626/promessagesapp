@@ -7,10 +7,12 @@ import type {
   CreateGroupPayload,
   FileUploadResponse,
   Message,
+  MessageUpdateEvent,
   PagedMessagesResponse,
   PinMessageEvent,
   PresenceEvent,
   ReactionEvent,
+  ReadReceiptEvent,
   SendMessagePayload,
   UserPresenceStatus,
 } from '../types/chat'
@@ -145,6 +147,32 @@ export const chatService = {
     const response = await apiClient.post<ApiResponse<Message>>(
       `/conversations/${conversationId}/messages`,
       { messageType: 'TEXT', ...payload }
+    )
+    return response.data.data
+  },
+
+  async editMessage(
+    conversationId: string,
+    messageId: string,
+    content: string
+  ): Promise<MessageUpdateEvent> {
+    const response = await apiClient.put<ApiResponse<MessageUpdateEvent>>(
+      `/conversations/${conversationId}/messages/${messageId}`,
+      { content }
+    )
+    return response.data.data
+  },
+
+  async recallMessage(conversationId: string, messageId: string): Promise<MessageUpdateEvent> {
+    const response = await apiClient.delete<ApiResponse<MessageUpdateEvent>>(
+      `/conversations/${conversationId}/messages/${messageId}`
+    )
+    return response.data.data
+  },
+
+  async markConversationAsRead(conversationId: string): Promise<ReadReceiptEvent> {
+    const response = await apiClient.post<ApiResponse<ReadReceiptEvent>>(
+      `/conversations/${conversationId}/read`
     )
     return response.data.data
   },

@@ -3,9 +3,11 @@ import { getWebSocketUrl } from '../config/runtimeConfig'
 import type {
   Conversation,
   Message,
+  MessageUpdateEvent,
   PinMessageEvent,
   PresenceEvent,
   ReactionEvent,
+  ReadReceiptEvent,
   TypingEvent,
 } from '../types/chat'
 import type { FriendRealtimeEvent } from '../types/friend'
@@ -33,6 +35,16 @@ function subscribeConversationChannels(socket: WebSocket | null, convId: string)
     `id:sub-reaction-${convId}`,
     `destination:/topic/chat/${convId}/reaction`,
   ])
+  sendStompFrame(socket, [
+    'SUBSCRIBE',
+    `id:sub-update-${convId}`,
+    `destination:/topic/chat/${convId}/update`,
+  ])
+  sendStompFrame(socket, [
+    'SUBSCRIBE',
+    `id:sub-read-${convId}`,
+    `destination:/topic/chat/${convId}/read`,
+  ])
 }
 
 function unsubscribeConversationChannels(socket: WebSocket | null, convId: string) {
@@ -40,6 +52,8 @@ function unsubscribeConversationChannels(socket: WebSocket | null, convId: strin
   sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-typing-${convId}`])
   sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-pin-${convId}`])
   sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-reaction-${convId}`])
+  sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-update-${convId}`])
+  sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-read-${convId}`])
 }
 
 export function useChatWebSocket(
@@ -51,7 +65,9 @@ export function useChatWebSocket(
   onConversationUpdate?: (conversation: Conversation) => void,
   onPinEvent?: (event: PinMessageEvent) => void,
   onReactionEvent?: (event: ReactionEvent) => void,
-  onFriendEvent?: (event: FriendRealtimeEvent) => void
+  onFriendEvent?: (event: FriendRealtimeEvent) => void,
+  onMessageUpdateEvent?: (event: MessageUpdateEvent) => void,
+  onReadReceiptEvent?: (event: ReadReceiptEvent) => void
 ) {
   const wsRef = useRef<WebSocket | null>(null)
   const isConnectedRef = useRef<boolean>(false)
@@ -68,6 +84,8 @@ export function useChatWebSocket(
     onPinEvent,
     onReactionEvent,
     onFriendEvent,
+    onMessageUpdateEvent,
+    onReadReceiptEvent,
   })
   handlersRef.current = {
     onNewMessage,
@@ -77,6 +95,8 @@ export function useChatWebSocket(
     onPinEvent,
     onReactionEvent,
     onFriendEvent,
+    onMessageUpdateEvent,
+    onReadReceiptEvent,
   }
 
   // 1. Duy trì MỘT kết nối STOMP WebSocket bền vững duy nhất xuyên suốt phiên đăng nhập
@@ -186,6 +206,14 @@ export function useChatWebSocket(
                 } else if (headersPart.includes('/reaction')) {
                   if (h.onReactionEvent && parsed && parsed.messageId) {
                     h.onReactionEvent(parsed as ReactionEvent)
+                  }
+                } else if (headersPart.includes('/update')) {
+                  if (h.onMessageUpdateEvent && parsed && parsed.messageId) {
+                    h.onMessageUpdateEvent(parsed as MessageUpdateEvent)
+                  }
+                } else if (headersPart.includes('/read')) {
+                  if (h.onReadReceiptEvent && parsed && parsed.userId) {
+                    h.onReadReceiptEvent(parsed as ReadReceiptEvent)
                   }
                 } else if (headersPart.includes('/pin')) {
                   if (h.onPinEvent && parsed && parsed.messageId) {

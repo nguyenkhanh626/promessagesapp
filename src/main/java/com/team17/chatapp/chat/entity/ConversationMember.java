@@ -38,5 +38,11 @@ public class ConversationMember extends BaseEntity {
     @Column(name = "joined_at", nullable = false)
     @Builder.Default
     private LocalDateTime joinedAt = LocalDateTime.now();
+
+    @Column(name = "last_read_at")
+    private LocalDateTime lastReadAt;
+
+    @Column(name = "last_read_message_id")
+    private UUID lastReadMessageId;
 }
 

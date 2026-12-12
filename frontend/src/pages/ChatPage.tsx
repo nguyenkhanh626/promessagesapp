@@ -17,9 +17,11 @@ import type {
   ConversationMediaItem,
   ConversationMember,
   Message,
+  MessageUpdateEvent,
   PinMessageEvent,
   PresenceEvent,
   ReactionEvent,
+  ReadReceiptEvent,
   TypingEvent,
   UserPresenceStatus,
 } from '../types/chat'
@@ -75,6 +77,13 @@ export const ChatPage: React.FC = () => {
     try {
       const data = await chatService.getConversations()
       setConversations(data)
+      const persistedUnreads: Record<string, number> = {}
+      for (const conv of data) {
+        if (conv.unreadCount && conv.unreadCount > 0) {
+          persistedUnreads[conv.id] = conv.unreadCount
+        }
+      }
+      setUnreadCounts(persistedUnreads)
       if (data.length > 0 && !activeConversation) {
         setActiveConversation(data[0])
       }
@@ -122,6 +131,72 @@ export const ChatPage: React.FC = () => {
   conversationsRef.current = conversations
   const processedMessageIdsRef = useRef<Set<string>>(new Set())
 
+  const applyMemberReadReceipt = useCallback((receipt: ReadReceiptEvent) => {
+    if (!receipt || !receipt.conversationId || !receipt.userId) return
+
+    const updateMemberList = (list?: ConversationMember[]) => {
+      if (!list || list.length === 0) return list
+      const found = list.some((m) => m.userId === receipt.userId)
+      if (!found) return list
+      return list.map((m) =>
+        m.userId === receipt.userId
+          ? {
+              ...m,
+              lastReadAt: receipt.lastReadAt,
+              lastReadMessageId: receipt.lastReadMessageId,
+            }
+          : m
+      )
+    }
+
+    setGroupMembers((prev) => updateMemberList(prev) || prev)
+
+    setActiveConversation((prev) => {
+      if (!prev || prev.id !== receipt.conversationId) return prev
+      return {
+        ...prev,
+        members: updateMemberList(prev.members),
+        unreadCount: receipt.userId === currentUser?.id ? 0 : prev.unreadCount,
+      }
+    })
+
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.id !== receipt.conversationId) return c
+        return {
+          ...c,
+          members: updateMemberList(c.members),
+          unreadCount: receipt.userId === currentUser?.id ? 0 : c.unreadCount,
+        }
+      })
+    )
+
+    if (receipt.userId === currentUser?.id) {
+      setUnreadCounts((prev) => {
+        if (!prev[receipt.conversationId]) return prev
+        const next = { ...prev }
+        delete next[receipt.conversationId]
+        return next
+      })
+    }
+  }, [currentUser?.id])
+
+  const markConversationReadQuietly = useCallback(
+    async (convId: string) => {
+      if (!convId) return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return
+      }
+      try {
+        const receipt = await chatService.markConversationAsRead(convId)
+        applyMemberReadReceipt(receipt)
+      } catch {
+        // Ignore transient network errors
+      }
+    },
+    [applyMemberReadReceipt]
+  )
+
   useEffect(() => {
     if (!activeConversation?.id) return
     setUnreadCounts((prev) => {
@@ -131,6 +206,17 @@ export const ChatPage: React.FC = () => {
       return next
     })
   }, [activeConversation?.id])
+
+  // Tự động đánh dấu "Đã xem" ngay khi người dùng quay trở lại tab trình duyệt đang mở hội thoại
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && activeConversationIdRef.current) {
+        markConversationReadQuietly(activeConversationIdRef.current)
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }, [markConversationReadQuietly])
 
   // 2. Tải lịch sử tin nhắn (phân trang), tin nhắn đã ghim, tệp đã chia sẻ & thành viên
   useEffect(() => {
@@ -154,10 +240,11 @@ export const ChatPage: React.FC = () => {
       const convId = activeConversation!.id
       setIsLoadingMedia(true)
       try {
-        const [paged, pinned, media] = await Promise.all([
+        const [paged, pinned, media, members] = await Promise.all([
           chatService.getMessagesPaged(convId, 0, MESSAGE_PAGE_SIZE),
           chatService.getPinnedMessages(convId).catch(() => []),
           chatService.getConversationMedia(convId, 'ALL').catch(() => []),
+          chatService.getConversationMembers(convId).catch(() => activeConversation!.members || []),
         ])
         if (isMounted) {
           setMessages(paged.content)
@@ -165,17 +252,14 @@ export const ChatPage: React.FC = () => {
           setHasMoreMessages(paged.hasMore)
           setPinnedMessages(pinned)
           setMediaItems(media)
+          setGroupMembers(members)
         }
 
-        if (activeConversation!.type === 'GROUP') {
-          const members = await chatService.getConversationMembers(convId)
-          if (isMounted) {
-            setGroupMembers(members)
-          }
-        } else {
-          setGroupMembers([])
+        if (activeConversation!.type !== 'GROUP') {
           setShowMembersPanel(false)
         }
+
+        markConversationReadQuietly(convId)
       } catch (err) {
         console.error('Không thể tải dữ liệu cuộc trò chuyện:', err)
       } finally {
@@ -250,6 +334,9 @@ export const ChatPage: React.FC = () => {
         }
 
         setTypingUsers((prev) => prev.filter((t) => t.userId !== newMsg.senderId))
+        if (newMsg.senderId !== currentUser?.id) {
+          markConversationReadQuietly(newMsg.conversationId)
+        }
       } else if (isFirstTimeSeeingMsg && newMsg.senderId !== currentUser?.id) {
         setUnreadCounts((prev) => ({
           ...prev,
@@ -309,7 +396,7 @@ export const ChatPage: React.FC = () => {
           .catch(() => {})
       }
     },
-    [currentUser?.id]
+    [currentUser?.id, markConversationReadQuietly]
   )
 
   // 4. Xử lý nhận sự kiện Typing Indicator thời gian thực
@@ -386,12 +473,23 @@ export const ChatPage: React.FC = () => {
       if (updatedConv.members) {
         setGroupMembers(updatedConv.members)
       }
-    } else if (!activeConversationIdRef.current) {
-      // Nếu người nhận chưa mở cuộc hội thoại nào (vd: tài khoản mới hoàn toàn),
-      // tự động mở luôn cuộc trò chuyện vừa được nhắn tới để thấy tin nhắn ngay!
-      setActiveConversation(updatedConv)
-      if (updatedConv.members) {
-        setGroupMembers(updatedConv.members)
+    } else {
+      if (typeof updatedConv.unreadCount === 'number') {
+        setUnreadCounts((prev) => {
+          const next = { ...prev }
+          if (updatedConv.unreadCount && updatedConv.unreadCount > 0) {
+            next[updatedConv.id] = updatedConv.unreadCount
+          } else {
+            delete next[updatedConv.id]
+          }
+          return next
+        })
+      }
+      if (!activeConversationIdRef.current) {
+        setActiveConversation(updatedConv)
+        if (updatedConv.members) {
+          setGroupMembers(updatedConv.members)
+        }
       }
     }
   }, [])
@@ -450,7 +548,44 @@ export const ChatPage: React.FC = () => {
     [currentUser?.id, refreshFriendRequests, showToast]
   )
 
-  // Lắng nghe WebSocket (Chat + Typing + Presence + Nhóm mới + Pin + Reaction + Kết bạn)
+  // 10. Xử lý sự kiện Chỉnh sửa / Thu hồi tin nhắn thời gian thực
+  const handleMessageUpdateEvent = useCallback((event: MessageUpdateEvent) => {
+    if (!event || !event.message) return
+    const updatedMsg = event.message
+
+    if (event.conversationId === activeConversationIdRef.current) {
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id === event.messageId) {
+            return updatedMsg
+          }
+          if (m.replyTo && m.replyTo.id === event.messageId) {
+            return {
+              ...m,
+              replyTo: {
+                ...m.replyTo,
+                content: updatedMsg.content,
+                fileName: updatedMsg.fileName,
+                recalled: updatedMsg.recalled,
+              },
+            }
+          }
+          return m
+        })
+      )
+
+      if (event.eventType === 'RECALLED') {
+        setPinnedMessages((prev) => prev.filter((m) => m.id !== event.messageId))
+        setMediaItems((prev) => prev.filter((item) => item.messageId !== event.messageId))
+      } else if (event.eventType === 'EDITED') {
+        setPinnedMessages((prev) =>
+          prev.map((m) => (m.id === event.messageId ? updatedMsg : m))
+        )
+      }
+    }
+  }, [])
+
+  // Lắng nghe WebSocket (Chat + Typing + Presence + Nhóm mới + Pin + Reaction + Kết bạn + Sửa/Thu hồi + Đã xem)
   const { sendTypingSignal } = useChatWebSocket(
     activeConversation ? activeConversation.id : null,
     token,
@@ -460,7 +595,9 @@ export const ChatPage: React.FC = () => {
     handleConversationUpdate,
     handlePinEvent,
     handleReactionEvent,
-    handleFriendEvent
+    handleFriendEvent,
+    handleMessageUpdateEvent,
+    applyMemberReadReceipt
   )
 
   const handleTypingChange = useCallback(
@@ -515,6 +652,30 @@ export const ChatPage: React.FC = () => {
       throw err
     } finally {
       setIsSending(false)
+    }
+  }
+
+  // Chỉnh sửa nội dung tin nhắn đã gửi
+  const handleEditMessage = async (messageId: string, newContent: string) => {
+    if (!activeConversation) return
+    try {
+      const event = await chatService.editMessage(activeConversation.id, messageId, newContent)
+      handleMessageUpdateEvent(event)
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Không thể chỉnh sửa tin nhắn.')
+      throw err
+    }
+  }
+
+  // Thu hồi tin nhắn với mọi người
+  const handleRecallMessage = async (messageId: string) => {
+    if (!activeConversation) return
+    try {
+      const event = await chatService.recallMessage(activeConversation.id, messageId)
+      handleMessageUpdateEvent(event)
+      showToast('Đã thu hồi tin nhắn', 'success')
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Không thể thu hồi tin nhắn.')
     }
   }
 
@@ -738,6 +899,7 @@ export const ChatPage: React.FC = () => {
 
       <ChatWindow
         conversation={activeConversation}
+        conversationMembers={groupMembers}
         messages={messages}
         pinnedMessages={pinnedMessages}
         hasMoreMessages={hasMoreMessages}
@@ -745,6 +907,8 @@ export const ChatPage: React.FC = () => {
         onLoadOlderMessages={handleLoadOlderMessages}
         currentUser={currentUser}
         onSendMessage={handleSendMessage}
+        onEditMessage={handleEditMessage}
+        onRecallMessage={handleRecallMessage}
         onTogglePinMessage={handleTogglePinMessage}
         onToggleReaction={handleToggleReaction}
         onTypingChange={handleTypingChange}

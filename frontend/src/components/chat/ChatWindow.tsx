@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   Bot,
+  Check,
+  CheckCheck,
   ChevronUp,
   Download,
   Eye,
@@ -13,10 +15,12 @@ import {
   MoreVertical,
   PanelLeft,
   Paperclip,
+  Pencil,
   Phone,
   Pin,
   PinOff,
   Reply,
+  RotateCcw,
   Search,
   Send,
   Smile,
@@ -26,7 +30,13 @@ import {
   Video,
   X,
 } from 'lucide-react'
-import type { Conversation, Message, TypingEvent, UserPresenceStatus } from '../../types/chat'
+import type {
+  Conversation,
+  ConversationMember,
+  Message,
+  TypingEvent,
+  UserPresenceStatus,
+} from '../../types/chat'
 import type { User } from '../../types/auth'
 import { useCall } from '../../context/CallContext'
 import { buildFileDownloadUrl, resolveFileUrl } from '../../config/runtimeConfig'
@@ -52,6 +62,7 @@ interface AiChatMessage {
 
 interface ChatWindowProps {
   conversation: Conversation | null
+  conversationMembers?: ConversationMember[]
   messages: Message[]
   pinnedMessages?: Message[]
   hasMoreMessages?: boolean
@@ -64,6 +75,8 @@ interface ChatWindowProps {
     important?: boolean,
     replyToId?: string
   ) => Promise<void>
+  onEditMessage?: (messageId: string, newContent: string) => Promise<void>
+  onRecallMessage?: (messageId: string) => Promise<void>
   onTogglePinMessage?: (message: Message) => Promise<void>
   onToggleReaction?: (messageId: string, emoji: string) => Promise<void>
   onTypingChange?: (typing: boolean) => void
@@ -81,6 +94,7 @@ interface ChatWindowProps {
 
 export const ChatWindow: React.FC<ChatWindowProps> = ({
   conversation,
+  conversationMembers = [],
   messages,
   pinnedMessages = [],
   hasMoreMessages = false,
@@ -88,6 +102,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   onLoadOlderMessages,
   currentUser,
   onSendMessage,
+  onEditMessage,
+  onRecallMessage,
   onTogglePinMessage,
   onToggleReaction,
   onTypingChange,
@@ -127,6 +143,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [activeRoomCount, setActiveRoomCount] = useState<number>(0)
   const [showComposerEmojiPicker, setShowComposerEmojiPicker] = useState(false)
   const [activeReactionPickerMessageId, setActiveReactionPickerMessageId] = useState<string | null>(null)
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
+  const [editingText, setEditingText] = useState('')
+  const [isSubmittingEdit, setIsSubmittingEdit] = useState(false)
+  const [confirmRecallMessageId, setConfirmRecallMessageId] = useState<string | null>(null)
+  const [isRecallingId, setIsRecallingId] = useState<string | null>(null)
 
   const messageListRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -236,6 +257,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     setHighlightedMessageId(null)
     setShowComposerEmojiPicker(false)
     setActiveReactionPickerMessageId(null)
+    setEditingMessageId(null)
+    setEditingText('')
+    setConfirmRecallMessageId(null)
     lastBottomMessageIdRef.current = null
     prevScrollHeightRef.current = null
     isTypingSentRef.current = false
@@ -427,6 +451,59 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const handleSelectSmartReply = (suggestion: string) => {
     setInputText(suggestion)
     inputRef.current?.focus()
+  }
+
+  const handleStartEdit = (msg: Message) => {
+    setConfirmRecallMessageId(null)
+    setActiveReactionPickerMessageId(null)
+    setEditingMessageId(msg.id)
+    setEditingText(msg.content)
+  }
+
+  const handleCancelEdit = () => {
+    setEditingMessageId(null)
+    setEditingText('')
+    focusMessageInput()
+  }
+
+  const handleSaveEdit = async (msg: Message) => {
+    if (!onEditMessage || isSubmittingEdit) return
+    const trimmed = editingText.trim()
+    if (!trimmed) return
+    if (trimmed === msg.content) {
+      handleCancelEdit()
+      return
+    }
+    setIsSubmittingEdit(true)
+    try {
+      await onEditMessage(msg.id, trimmed)
+      setEditingMessageId(null)
+      setEditingText('')
+      focusMessageInput()
+    } catch {
+      // Giữ nguyên ô sửa nếu lỗi mạng
+    } finally {
+      setIsSubmittingEdit(false)
+    }
+  }
+
+  const handleConfirmRecall = async (messageId: string) => {
+    if (!onRecallMessage || isRecallingId) return
+    setIsRecallingId(messageId)
+    try {
+      await onRecallMessage(messageId)
+      setConfirmRecallMessageId(null)
+      if (editingMessageId === messageId) {
+        setEditingMessageId(null)
+        setEditingText('')
+      }
+      if (replyingTo?.id === messageId) {
+        setReplyingTo(null)
+      }
+    } finally {
+      setIsRecallingId(null)
+      focusMessageInput()
+    }
   }
 
   const handleInsertComposerEmoji = (emoji: string) => {
@@ -967,6 +1044,62 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               return lastIdx
             }, -1)
 
+            // Tính toán trạng thái Đã xem / Chưa xem của từng thành viên cho danh sách tin nhắn hiện tại
+            const effectiveMembers =
+              conversationMembers && conversationMembers.length > 0
+                ? conversationMembers
+                : conversation.members || []
+            const otherMembers = effectiveMembers.filter((m) => m.userId !== currentUser?.id)
+            const nonSystemMsgs = messages.filter(
+              (m) => m.messageType !== 'SYSTEM' && !(m.content && m.content.startsWith('GROUP_CALL_INVITE:'))
+            )
+
+            let latestMyMsg: Message | null = null
+            for (let i = nonSystemMsgs.length - 1; i >= 0; i--) {
+              if (nonSystemMsgs[i].senderId === currentUser?.id) {
+                latestMyMsg = nonSystemMsgs[i]
+                break
+              }
+            }
+
+            const readersByMessageId = new Map<string, ConversationMember[]>()
+            for (const member of otherMembers) {
+              if (!member.lastReadAt && !member.lastReadMessageId) continue
+              const readTs = member.lastReadAt ? new Date(member.lastReadAt).getTime() : 0
+
+              let latestReadMsg: Message | null = null
+              for (let i = nonSystemMsgs.length - 1; i >= 0; i--) {
+                const candidate = nonSystemMsgs[i]
+                const msgTs = new Date(candidate.createdAt).getTime()
+                if (
+                  (member.lastReadMessageId && candidate.id === member.lastReadMessageId) ||
+                  (readTs > 0 && msgTs <= readTs)
+                ) {
+                  latestReadMsg = candidate
+                  break
+                }
+              }
+
+              if (latestReadMsg && latestReadMsg.senderId !== member.userId) {
+                const list = readersByMessageId.get(latestReadMsg.id) || []
+                list.push(member)
+                readersByMessageId.set(latestReadMsg.id, list)
+              }
+            }
+
+            const hasAnyoneReadLatestMyMsg = latestMyMsg
+              ? otherMembers.some((member) => {
+                  if (member.lastReadMessageId && member.lastReadMessageId === latestMyMsg!.id) {
+                    return true
+                  }
+                  if (!member.lastReadAt) return false
+                  return (
+                    new Date(member.lastReadAt).getTime() >=
+                    new Date(latestMyMsg!.createdAt).getTime()
+                  )
+                })
+              : false
+
             return messages.map((msg, msgIndex) => {
               if (msg.messageType === 'SYSTEM') {
                 return (
@@ -1043,77 +1176,144 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               }
 
             const isMe = msg.senderId === currentUser?.id
-            const isImage = msg.messageType === 'IMAGE' && msg.fileUrl
-            const isFile = msg.messageType === 'FILE' && msg.fileUrl
+            const isRecalled = Boolean(msg.recalled)
+            const isEditingThis = editingMessageId === msg.id && !isRecalled
+            const isImage = !isRecalled && msg.messageType === 'IMAGE' && msg.fileUrl
+            const isFile = !isRecalled && msg.messageType === 'FILE' && msg.fileUrl
             const isHighlighted = highlightedMessageId === msg.id
-            const reactions = msg.reactions || []
+            const reactions = isRecalled ? [] : msg.reactions || []
+            const msgReaders = readersByMessageId.get(msg.id) || []
+            const showUnreadIndicator =
+              isMe &&
+              latestMyMsg?.id === msg.id &&
+              !hasAnyoneReadLatestMyMsg &&
+              msgReaders.length === 0 &&
+              otherMembers.length > 0
 
-            const quickActionToolbar = (
-              <div className="relative opacity-0 group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 px-1.5 py-1 rounded-full bg-[#26262c] border border-[#3c3c46] shadow-lg transition-opacity shrink-0 mb-1">
-                {onToggleReaction && (
-                  <>
-                    {QUICK_EMOJIS.map((emoji) => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        onClick={() => onToggleReaction(msg.id, emoji)}
-                        className="h-6 w-6 rounded-full hover:bg-[#3a3a44] hover:scale-115 flex items-center justify-center text-sm transition-transform"
-                        title={`Thả cảm xúc ${emoji}`}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
+            const canEditThis =
+              isMe &&
+              !isRecalled &&
+              Boolean(onEditMessage) &&
+              (msg.messageType === 'TEXT' || Boolean(msg.content))
+
+            const quickActionToolbar = isRecalled ? null : (
+              <div
+                className={`${
+                  activeReactionPickerMessageId === msg.id || confirmRecallMessageId === msg.id
+                    ? 'opacity-100'
+                    : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+                } relative flex items-center gap-0.5 px-1.5 py-1 rounded-full bg-[#26262c] border border-[#3c3c46] shadow-lg transition-opacity shrink-0 mb-1`}
+              >
+                {confirmRecallMessageId === msg.id ? (
+                  <div className="flex items-center gap-1.5 px-1.5 py-0.5 text-[11px]">
+                    <span className="text-gray-200 font-medium">Thu hồi?</span>
                     <button
                       type="button"
-                      data-emoji-toggle="true"
-                      onClick={() =>
-                        setActiveReactionPickerMessageId((prev) => (prev === msg.id ? null : msg.id))
-                      }
-                      className={`h-6 w-6 rounded-full flex items-center justify-center transition-colors ${
-                        activeReactionPickerMessageId === msg.id
-                          ? 'bg-[#5B5FC7]/30 text-[#a5a9ff]'
-                          : 'text-gray-300 hover:text-white hover:bg-[#3a3a44]'
-                      }`}
-                      title="Chọn thêm biểu cảm khác"
+                      disabled={isRecallingId === msg.id}
+                      onClick={() => handleConfirmRecall(msg.id)}
+                      className="px-2 py-0.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white font-semibold transition-colors disabled:opacity-50"
                     >
-                      <SmilePlus size={13} />
+                      {isRecallingId === msg.id ? 'Đang xử lý...' : 'Thu hồi'}
                     </button>
-                    {activeReactionPickerMessageId === msg.id && (
-                      <EmojiPickerPopover
-                        align={isMe ? 'right' : 'left'}
-                        onSelectEmoji={(emoji) => {
-                          onToggleReaction(msg.id, emoji)
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRecallMessageId(null)}
+                      className="px-1.5 py-0.5 rounded-full text-gray-300 hover:text-white hover:bg-[#3a3a44]"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {onToggleReaction && (
+                      <>
+                        {QUICK_EMOJIS.map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            onClick={() => onToggleReaction(msg.id, emoji)}
+                            className="h-6 w-6 rounded-full hover:bg-[#3a3a44] hover:scale-115 flex items-center justify-center text-sm transition-transform"
+                            title={`Thả cảm xúc ${emoji}`}
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          data-emoji-toggle="true"
+                          onClick={() =>
+                            setActiveReactionPickerMessageId((prev) => (prev === msg.id ? null : msg.id))
+                          }
+                          className={`h-6 w-6 rounded-full flex items-center justify-center transition-colors ${
+                            activeReactionPickerMessageId === msg.id
+                              ? 'bg-[#5B5FC7]/30 text-[#a5a9ff]'
+                              : 'text-gray-300 hover:text-white hover:bg-[#3a3a44]'
+                          }`}
+                          title="Chọn thêm biểu cảm khác"
+                        >
+                          <SmilePlus size={13} />
+                        </button>
+                        {activeReactionPickerMessageId === msg.id && (
+                          <EmojiPickerPopover
+                            align={isMe ? 'right' : 'left'}
+                            onSelectEmoji={(emoji) => {
+                              onToggleReaction(msg.id, emoji)
+                              setActiveReactionPickerMessageId(null)
+                            }}
+                            onClose={() => setActiveReactionPickerMessageId(null)}
+                          />
+                        )}
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReplyingTo(msg)
+                        inputRef.current?.focus()
+                      }}
+                      className="h-6 w-6 rounded-full text-gray-300 hover:text-white hover:bg-[#3a3a44] flex items-center justify-center transition-colors"
+                      title="Trả lời tin nhắn này"
+                    >
+                      <Reply size={13} />
+                    </button>
+                    {onTogglePinMessage && (
+                      <button
+                        type="button"
+                        onClick={() => onTogglePinMessage(msg)}
+                        className={`h-6 w-6 rounded-full flex items-center justify-center transition-colors ${
+                          msg.pinned
+                            ? 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/35'
+                            : 'text-gray-300 hover:text-white hover:bg-[#3a3a44]'
+                        }`}
+                        title={msg.pinned ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn'}
+                      >
+                        {msg.pinned ? <PinOff size={13} /> : <Pin size={13} />}
+                      </button>
+                    )}
+                    {canEditThis && (
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(msg)}
+                        className="h-6 w-6 rounded-full text-gray-300 hover:text-white hover:bg-[#3a3a44] flex items-center justify-center transition-colors"
+                        title="Chỉnh sửa tin nhắn"
+                      >
+                        <Pencil size={12} />
+                      </button>
+                    )}
+                    {isMe && onRecallMessage && (
+                      <button
+                        type="button"
+                        onClick={() => {
                           setActiveReactionPickerMessageId(null)
+                          setConfirmRecallMessageId(msg.id)
                         }}
-                        onClose={() => setActiveReactionPickerMessageId(null)}
-                      />
+                        className="h-6 w-6 rounded-full text-gray-300 hover:text-rose-300 hover:bg-rose-500/20 flex items-center justify-center transition-colors"
+                        title="Thu hồi tin nhắn với mọi người"
+                      >
+                        <RotateCcw size={12} />
+                      </button>
                     )}
                   </>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReplyingTo(msg)
-                    inputRef.current?.focus()
-                  }}
-                  className="h-6 w-6 rounded-full text-gray-300 hover:text-white hover:bg-[#3a3a44] flex items-center justify-center transition-colors"
-                  title="Trả lời tin nhắn này"
-                >
-                  <Reply size={13} />
-                </button>
-                {onTogglePinMessage && (
-                  <button
-                    type="button"
-                    onClick={() => onTogglePinMessage(msg)}
-                    className={`h-6 w-6 rounded-full flex items-center justify-center transition-colors ${
-                      msg.pinned
-                        ? 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/35'
-                        : 'text-gray-300 hover:text-white hover:bg-[#3a3a44]'
-                    }`}
-                    title={msg.pinned ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn'}
-                  >
-                    {msg.pinned ? <PinOff size={13} /> : <Pin size={13} />}
-                  </button>
                 )}
               </div>
             )
@@ -1143,16 +1343,20 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                 <div className={`max-w-[70%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
                   <div
                     className={`w-full rounded-2xl px-4 py-2.5 text-sm shadow-md transition-all ${
-                      msg.important
+                      isRecalled
                         ? isMe
-                          ? 'bg-[#5B5FC7] text-white rounded-br-sm border-2 border-rose-400 shadow-rose-500/15'
-                          : 'bg-[#2a2225] text-gray-100 rounded-bl-sm border-2 border-rose-500/70'
-                        : isMe
-                          ? 'bg-[#5B5FC7] text-white rounded-br-sm'
-                          : 'bg-[#262626] text-gray-100 rounded-bl-sm border border-[#383838]'
+                          ? 'bg-[#232329]/80 text-gray-400 rounded-br-sm border border-dashed border-[#4a4a57]'
+                          : 'bg-[#1e1e22]/80 text-gray-400 rounded-bl-sm border border-dashed border-[#40404a]'
+                        : msg.important
+                          ? isMe
+                            ? 'bg-[#5B5FC7] text-white rounded-br-sm border-2 border-rose-400 shadow-rose-500/15'
+                            : 'bg-[#2a2225] text-gray-100 rounded-bl-sm border-2 border-rose-500/70'
+                          : isMe
+                            ? 'bg-[#5B5FC7] text-white rounded-br-sm'
+                            : 'bg-[#262626] text-gray-100 rounded-bl-sm border border-[#383838]'
                     }`}
                   >
-                    {(msg.important || msg.pinned) && (
+                    {!isRecalled && (msg.important || msg.pinned) && (
                       <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
                         {msg.important && (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-[10px] font-bold text-rose-200 uppercase tracking-wide">
@@ -1176,7 +1380,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                     )}
 
                     {/* Khối trích dẫn tin nhắn gốc (Reply/Quote) */}
-                    {msg.replyTo && (
+                    {!isRecalled && msg.replyTo && (
                       <button
                         type="button"
                         onClick={() => scrollToMessage(msg.replyTo!.id)}
@@ -1191,12 +1395,22 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                           <Reply size={10} className="inline mr-1" />
                           {msg.replyTo.senderName}
                         </p>
-                        <p className={`text-xs truncate ${isMe ? 'text-indigo-100/90' : 'text-gray-300'}`}>
-                          {msg.replyTo.messageType === 'IMAGE'
-                            ? `📷 ${msg.replyTo.fileName || msg.replyTo.content}`
-                            : msg.replyTo.messageType === 'FILE'
-                              ? `📎 ${msg.replyTo.fileName || msg.replyTo.content}`
-                              : msg.replyTo.content}
+                        <p
+                          className={`text-xs truncate ${
+                            msg.replyTo.recalled
+                              ? 'italic opacity-75'
+                              : isMe
+                                ? 'text-indigo-100/90'
+                                : 'text-gray-300'
+                          }`}
+                        >
+                          {msg.replyTo.recalled
+                            ? 'Tin nhắn đã được thu hồi'
+                            : msg.replyTo.messageType === 'IMAGE'
+                              ? `📷 ${msg.replyTo.fileName || msg.replyTo.content}`
+                              : msg.replyTo.messageType === 'FILE'
+                                ? `📎 ${msg.replyTo.fileName || msg.replyTo.content}`
+                                : msg.replyTo.content}
                         </p>
                       </button>
                     )}
@@ -1287,18 +1501,80 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                       </div>
                     )}
 
-                    {/* Nội dung chữ (nếu có) */}
-                    {msg.content &&
+                    {/* Nội dung chữ / Đang chỉnh sửa / Đã thu hồi */}
+                    {isRecalled ? (
+                      <p className="flex items-center gap-1.5 italic text-xs sm:text-sm text-gray-400 select-none">
+                        <RotateCcw size={13} className="shrink-0 opacity-75" />
+                        <span>Tin nhắn đã được thu hồi</span>
+                      </p>
+                    ) : isEditingThis ? (
+                      <div className="space-y-2 min-w-[220px] sm:min-w-[280px]">
+                        <input
+                          type="text"
+                          value={editingText}
+                          autoFocus
+                          disabled={isSubmittingEdit}
+                          onChange={(e) => setEditingText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                              e.preventDefault()
+                              handleSaveEdit(msg)
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault()
+                              handleCancelEdit()
+                            }
+                          }}
+                          className="w-full rounded-lg bg-black/30 border border-white/30 px-2.5 py-1.5 text-sm text-white placeholder-indigo-200/60 focus:border-white focus:outline-none"
+                        />
+                        <div className="flex items-center justify-end gap-1.5 text-xs">
+                          <button
+                            type="button"
+                            onClick={handleCancelEdit}
+                            disabled={isSubmittingEdit}
+                            className="px-2.5 py-1 rounded-md bg-black/25 hover:bg-black/40 text-indigo-100 transition-colors"
+                          >
+                            Hủy (Esc)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEdit(msg)}
+                            disabled={isSubmittingEdit || !editingText.trim()}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#43479b] font-bold hover:bg-indigo-50 disabled:opacity-50 transition-colors"
+                          >
+                            {isSubmittingEdit ? <Loader2 size={12} className="animate-spin" /> : <Check size={13} />}
+                            <span>Lưu</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      msg.content &&
                       (!isFile || (msg.fileName && msg.content !== msg.fileName)) &&
                       (!isImage || (msg.fileName && msg.content !== msg.fileName)) && (
                         <p className="whitespace-pre-wrap break-words leading-relaxed">{msg.content}</p>
-                      )}
+                      )
+                    )}
 
                     <p
                       className={`text-[10px] mt-1 text-right select-none ${
-                        isMe ? 'text-indigo-200' : 'text-gray-400'
+                        isRecalled
+                          ? 'text-gray-500'
+                          : isMe
+                            ? 'text-indigo-200'
+                            : 'text-gray-400'
                       }`}
                     >
+                      {!isRecalled && msg.edited && (
+                        <span
+                          className="mr-1.5 italic opacity-85"
+                          title={
+                            msg.editedAt
+                              ? `Đã chỉnh sửa lúc ${formatMessageTime(msg.editedAt)}`
+                              : 'Tin nhắn đã được chỉnh sửa'
+                          }
+                        >
+                          (đã chỉnh sửa)
+                        </span>
+                      )}
                       {formatMessageTime(msg.createdAt)}
                     </p>
                   </div>
@@ -1325,6 +1601,64 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                           </button>
                         )
                       })}
+                    </div>
+                  )}
+
+                  {/* Trạng thái Đã xem / Chưa xem (Read Receipts) */}
+                  {msgReaders.length > 0 && (
+                    <div
+                      className={`mt-1 flex items-center gap-1.5 text-[11px] text-gray-400 select-none ${
+                        isMe ? 'justify-end' : 'justify-start'
+                      }`}
+                      title={`Đã xem bởi: ${msgReaders.map((r) => r.displayName).join(', ')}`}
+                    >
+                      {isMe && (
+                        <span className="inline-flex items-center gap-0.5 text-[#9ba0ff] font-medium">
+                          <CheckCheck size={13} />
+                          <span>
+                            {conversation.type === 'GROUP' && msgReaders.length > 1
+                              ? `Đã xem (${msgReaders.length})`
+                              : 'Đã xem'}
+                          </span>
+                        </span>
+                      )}
+                      <div className="flex items-center -space-x-1">
+                        {msgReaders.slice(0, 5).map((reader) => {
+                          const avatarSrc = resolveFileUrl(reader.avatarUrl)
+                          return (
+                            <div
+                              key={reader.userId}
+                              title={`Đã xem bởi ${reader.displayName}`}
+                              className="h-4 w-4 rounded-full overflow-hidden bg-[#5B5FC7] ring-1 ring-[#1b1a19] flex items-center justify-center text-[9px] font-bold text-white shrink-0"
+                            >
+                              {avatarSrc ? (
+                                <img
+                                  src={avatarSrc}
+                                  alt={reader.displayName}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                (reader.displayName || 'U').charAt(0).toUpperCase()
+                              )}
+                            </div>
+                          )
+                        })}
+                        {msgReaders.length > 5 && (
+                          <span className="pl-1.5 text-[10px] font-semibold text-gray-400">
+                            +{msgReaders.length - 5}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {showUnreadIndicator && (
+                    <div
+                      className="mt-1 flex items-center justify-end gap-1 text-[11px] text-gray-400 select-none"
+                      title="Tin nhắn đã gửi thành công, người nhận chưa mở xem"
+                    >
+                      <Check size={12} className="text-gray-400" />
+                      <span>Chưa xem</span>
                     </div>
                   )}
                 </div>

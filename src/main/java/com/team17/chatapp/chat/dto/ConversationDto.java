@@ -29,9 +29,11 @@ public class ConversationDto {
     private int memberCount;
     private MemberRole currentUserRole;
     private List<ConversationMemberDto> members;
+    @Builder.Default
+    private long unreadCount = 0;
 
     public static ConversationDto from(Conversation conversation, UserDto otherUser, int memberCount) {
-        return from(conversation, otherUser, memberCount, null, null);
+        return from(conversation, otherUser, memberCount, null, null, 0L);
     }
 
     public static ConversationDto from(
@@ -40,6 +42,17 @@ public class ConversationDto {
             int memberCount,
             MemberRole currentUserRole,
             List<ConversationMemberDto> members
+    ) {
+        return from(conversation, otherUser, memberCount, currentUserRole, members, 0L);
+    }
+
+    public static ConversationDto from(
+            Conversation conversation,
+            UserDto otherUser,
+            int memberCount,
+            MemberRole currentUserRole,
+            List<ConversationMemberDto> members,
+            long unreadCount
     ) {
         String displayName = conversation.getName();
         String displayAvatar = conversation.getAvatarUrl();
@@ -60,6 +73,7 @@ public class ConversationDto {
                 .memberCount(memberCount)
                 .currentUserRole(currentUserRole)
                 .members(members)
+                .unreadCount(Math.max(0L, unreadCount))
                 .build();
     }
 }

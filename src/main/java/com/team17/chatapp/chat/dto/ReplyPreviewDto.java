@@ -21,16 +21,19 @@ public class ReplyPreviewDto {
     private String content;
     private MessageType messageType;
     private String fileName;
+    private boolean recalled;
 
     public static ReplyPreviewDto from(Message message, String senderName) {
         if (message == null) return null;
+        boolean isRecalled = message.isRecalledMessage();
         return ReplyPreviewDto.builder()
                 .id(message.getId())
                 .senderId(message.getSenderId())
                 .senderName(senderName)
-                .content(message.getContent())
+                .content(isRecalled ? MessageDto.RECALLED_PLACEHOLDER : message.getContent())
                 .messageType(message.getMessageType())
-                .fileName(message.getFileName())
+                .fileName(isRecalled ? null : message.getFileName())
+                .recalled(isRecalled)
                 .build();
     }
 }

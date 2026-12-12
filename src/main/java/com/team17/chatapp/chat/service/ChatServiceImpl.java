@@ -8,11 +8,14 @@ import com.team17.chatapp.chat.dto.ConversationDto;
 import com.team17.chatapp.chat.dto.ConversationMediaDto;
 import com.team17.chatapp.chat.dto.ConversationMemberDto;
 import com.team17.chatapp.chat.dto.CreateGroupConversationRequest;
+import com.team17.chatapp.chat.dto.EditMessageRequest;
 import com.team17.chatapp.chat.dto.MessageDto;
 import com.team17.chatapp.chat.dto.MessageReactionDto;
+import com.team17.chatapp.chat.dto.MessageUpdateEventDto;
 import com.team17.chatapp.chat.dto.PagedMessagesDto;
 import com.team17.chatapp.chat.dto.PinMessageEventDto;
 import com.team17.chatapp.chat.dto.ReactionEventDto;
+import com.team17.chatapp.chat.dto.ReadReceiptEventDto;
 import com.team17.chatapp.chat.dto.ReplyPreviewDto;
 import com.team17.chatapp.chat.dto.SendMessageRequest;
 import com.team17.chatapp.chat.dto.UpdateGroupConversationRequest;
@@ -87,11 +90,11 @@ public class ChatServiceImpl implements ChatService {
         for (Conversation conversation : conversations) {
             List<ConversationMember> members = conversationMemberRepository.findByConversationId(conversation.getId());
             UserDto otherUserDto = null;
-            MemberRole currentUserRole = members.stream()
+            ConversationMember currentMember = members.stream()
                     .filter(m -> m.getUserId().equals(currentUserId))
-                    .map(ConversationMember::getRole)
                     .findFirst()
-                    .orElse(MemberRole.MEMBER);
+                    .orElse(null);
+            MemberRole currentUserRole = currentMember != null ? currentMember.getRole() : MemberRole.MEMBER;
 
             if (conversation.getType() == ConversationType.DIRECT) {
                 Optional<ConversationMember> otherMemberOpt = members.stream()
@@ -105,7 +108,9 @@ public class ChatServiceImpl implements ChatService {
                 }
             }
 
-            results.add(ConversationDto.from(conversation, otherUserDto, members.size(), currentUserRole, null));
+            List<ConversationMemberDto> memberDtos = buildMemberDtos(members);
+            long unreadCount = calculateUnreadCount(conversation.getId(), currentMember);
+            results.add(ConversationDto.from(conversation, otherUserDto, members.size(), currentUserRole, memberDtos, unreadCount));
         }
 
         return results;
@@ -145,18 +150,21 @@ public class ChatServiceImpl implements ChatService {
                     .build();
             conversation = conversationRepository.save(conversation);
 
+            LocalDateTime now = LocalDateTime.now();
             ConversationMember member1 = ConversationMember.builder()
                     .conversationId(conversation.getId())
                     .userId(currentUserId)
                     .role(MemberRole.MEMBER)
-                    .joinedAt(LocalDateTime.now())
+                    .joinedAt(now)
+                    .lastReadAt(now)
                     .build();
 
             ConversationMember member2 = ConversationMember.builder()
                     .conversationId(conversation.getId())
                     .userId(targetUserId)
                     .role(MemberRole.MEMBER)
-                    .joinedAt(LocalDateTime.now())
+                    .joinedAt(now)
+                    .lastReadAt(now)
                     .build();
 
             conversationMemberRepository.save(member1);
@@ -200,11 +208,13 @@ public class ChatServiceImpl implements ChatService {
         List<ConversationMember> savedMembers = new ArrayList<>();
 
         // Thêm người tạo làm ADMIN
+        LocalDateTime groupCreatedTime = LocalDateTime.now();
         ConversationMember adminMember = ConversationMember.builder()
                 .conversationId(conversation.getId())
                 .userId(creatorId)
                 .role(MemberRole.ADMIN)
-                .joinedAt(LocalDateTime.now())
+                .joinedAt(groupCreatedTime)
+                .lastReadAt(groupCreatedTime)
                 .build();
         savedMembers.add(conversationMemberRepository.save(adminMember));
 
@@ -224,7 +234,8 @@ public class ChatServiceImpl implements ChatService {
                         .conversationId(conversation.getId())
                         .userId(memberId)
                         .role(MemberRole.MEMBER)
-                        .joinedAt(LocalDateTime.now())
+                        .joinedAt(groupCreatedTime)
+                        .lastReadAt(groupCreatedTime)
                         .build();
                 savedMembers.add(conversationMemberRepository.save(member));
             }
@@ -284,11 +295,11 @@ public class ChatServiceImpl implements ChatService {
 
         List<ConversationMember> members = conversationMemberRepository.findByConversationId(conversationId);
         UserDto otherUserDto = null;
-        MemberRole currentUserRole = members.stream()
+        ConversationMember currentMember = members.stream()
                 .filter(m -> m.getUserId().equals(currentUserId))
-                .map(ConversationMember::getRole)
                 .findFirst()
-                .orElse(MemberRole.MEMBER);
+                .orElse(null);
+        MemberRole currentUserRole = currentMember != null ? currentMember.getRole() : MemberRole.MEMBER;
 
         if (conversation.getType() == ConversationType.DIRECT) {
             Optional<ConversationMember> otherMemberOpt = members.stream()
@@ -303,7 +314,8 @@ public class ChatServiceImpl implements ChatService {
         }
 
         List<ConversationMemberDto> memberDtos = buildMemberDtos(members);
-        return ConversationDto.from(conversation, otherUserDto, members.size(), currentUserRole, memberDtos);
+        long unreadCount = calculateUnreadCount(conversationId, currentMember);
+        return ConversationDto.from(conversation, otherUserDto, members.size(), currentUserRole, memberDtos, unreadCount);
     }
 
     @Override
@@ -525,8 +537,8 @@ public class ChatServiceImpl implements ChatService {
             throw new AppException("Tin nhắn không thuộc cuộc trò chuyện này", HttpStatus.BAD_REQUEST);
         }
 
-        if (message.getMessageType() == MessageType.SYSTEM) {
-            throw new AppException("Không thể ghim tin nhắn hệ thống", HttpStatus.BAD_REQUEST);
+        if (message.getMessageType() == MessageType.SYSTEM || message.isRecalledMessage()) {
+            throw new AppException("Không thể ghim tin nhắn hệ thống hoặc tin nhắn đã thu hồi", HttpStatus.BAD_REQUEST);
         }
 
         LocalDateTime pinnedAt = pin ? LocalDateTime.now() : null;
@@ -593,8 +605,8 @@ public class ChatServiceImpl implements ChatService {
             throw new AppException("Tin nhắn không thuộc cuộc trò chuyện này", HttpStatus.BAD_REQUEST);
         }
 
-        if (message.getMessageType() == MessageType.SYSTEM) {
-            throw new AppException("Không thể thả cảm xúc cho tin nhắn hệ thống", HttpStatus.BAD_REQUEST);
+        if (message.getMessageType() == MessageType.SYSTEM || message.isRecalledMessage()) {
+            throw new AppException("Không thể thả cảm xúc cho tin nhắn hệ thống hoặc tin nhắn đã thu hồi", HttpStatus.BAD_REQUEST);
         }
 
         Optional<MessageReaction> existingOpt = messageReactionRepository
@@ -633,6 +645,153 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @Override
+    @Transactional
+    public MessageUpdateEventDto editMessage(
+            UUID conversationId,
+            UUID messageId,
+            UUID requesterId,
+            EditMessageRequest request
+    ) {
+        if (!conversationMemberRepository.existsByConversationIdAndUserId(conversationId, requesterId)) {
+            throw new AppException("Bạn không phải thành viên của cuộc trò chuyện này", HttpStatus.FORBIDDEN);
+        }
+
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new AppException("Không tìm thấy tin nhắn cần chỉnh sửa", HttpStatus.NOT_FOUND));
+
+        if (!message.getConversationId().equals(conversationId)) {
+            throw new AppException("Tin nhắn không thuộc cuộc trò chuyện này", HttpStatus.BAD_REQUEST);
+        }
+
+        if (!message.getSenderId().equals(requesterId)) {
+            throw new AppException("Bạn chỉ có thể chỉnh sửa tin nhắn của chính mình", HttpStatus.FORBIDDEN);
+        }
+
+        if (message.isRecalledMessage()) {
+            throw new AppException("Không thể chỉnh sửa tin nhắn đã thu hồi", HttpStatus.BAD_REQUEST);
+        }
+
+        if (message.getMessageType() == MessageType.SYSTEM
+                || (message.getContent() != null && message.getContent().startsWith("GROUP_CALL_INVITE:"))) {
+            throw new AppException("Không thể chỉnh sửa tin nhắn hệ thống", HttpStatus.BAD_REQUEST);
+        }
+
+        String updatedContent = request != null && request.getContent() != null ? request.getContent().trim() : "";
+        if (updatedContent.isEmpty()) {
+            throw new AppException("Nội dung tin nhắn chỉnh sửa không được để trống", HttpStatus.BAD_REQUEST);
+        }
+
+        message.setContent(updatedContent);
+        message.setEdited(true);
+        message.setEditedAt(LocalDateTime.now());
+        Message savedMessage = messageRepository.save(message);
+
+        refreshConversationLastMessagePreviewIfLatest(conversationId, savedMessage);
+
+        List<MessageDto> mapped = mapMessagesToDtos(List.of(savedMessage));
+        MessageDto dto = mapped.isEmpty() ? MessageDto.from(savedMessage, "Tôi", null) : mapped.get(0);
+
+        log.info("Đã chỉnh sửa tin nhắn {} trong hội thoại {} bởi {}", messageId, conversationId, requesterId);
+        return MessageUpdateEventDto.builder()
+                .eventType("EDITED")
+                .conversationId(conversationId)
+                .messageId(messageId)
+                .message(dto)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public MessageUpdateEventDto recallMessage(UUID conversationId, UUID messageId, UUID requesterId) {
+        if (!conversationMemberRepository.existsByConversationIdAndUserId(conversationId, requesterId)) {
+            throw new AppException("Bạn không phải thành viên của cuộc trò chuyện này", HttpStatus.FORBIDDEN);
+        }
+
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new AppException("Không tìm thấy tin nhắn cần thu hồi", HttpStatus.NOT_FOUND));
+
+        if (!message.getConversationId().equals(conversationId)) {
+            throw new AppException("Tin nhắn không thuộc cuộc trò chuyện này", HttpStatus.BAD_REQUEST);
+        }
+
+        if (!message.getSenderId().equals(requesterId)) {
+            throw new AppException("Bạn chỉ có thể thu hồi tin nhắn của chính mình", HttpStatus.FORBIDDEN);
+        }
+
+        if (message.getMessageType() == MessageType.SYSTEM
+                || (message.getContent() != null && message.getContent().startsWith("GROUP_CALL_INVITE:"))) {
+            throw new AppException("Không thể thu hồi tin nhắn hệ thống", HttpStatus.BAD_REQUEST);
+        }
+
+        if (message.isRecalledMessage()) {
+            throw new AppException("Tin nhắn này đã được thu hồi trước đó", HttpStatus.BAD_REQUEST);
+        }
+
+        message.setRecalled(true);
+        message.setRecalledAt(LocalDateTime.now());
+        message.setContent(MessageDto.RECALLED_PLACEHOLDER);
+        message.setFileUrl(null);
+        message.setFileName(null);
+        message.setFileSize(null);
+        message.setPinned(false);
+        message.setPinnedBy(null);
+        message.setPinnedAt(null);
+        message.setImportant(false);
+
+        messageReactionRepository.deleteByMessageId(messageId);
+        Message savedMessage = messageRepository.save(message);
+
+        refreshConversationLastMessagePreviewIfLatest(conversationId, savedMessage);
+
+        List<MessageDto> mapped = mapMessagesToDtos(List.of(savedMessage));
+        MessageDto dto = mapped.isEmpty() ? MessageDto.from(savedMessage, "Tôi", null) : mapped.get(0);
+
+        log.info("Đã thu hồi tin nhắn {} trong hội thoại {} bởi {}", messageId, conversationId, requesterId);
+        return MessageUpdateEventDto.builder()
+                .eventType("RECALLED")
+                .conversationId(conversationId)
+                .messageId(messageId)
+                .message(dto)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public ReadReceiptEventDto markConversationAsRead(UUID conversationId, UUID userId) {
+        ConversationMember member = conversationMemberRepository
+                .findByConversationIdAndUserId(conversationId, userId)
+                .orElseThrow(() -> new AppException("Bạn không phải thành viên của cuộc trò chuyện này", HttpStatus.FORBIDDEN));
+
+        LocalDateTime targetReadAt = LocalDateTime.now();
+        UUID latestMessageId = member.getLastReadMessageId();
+
+        Optional<Message> latestMsgOpt = messageRepository.findTopByConversationIdOrderByCreatedAtDesc(conversationId);
+        if (latestMsgOpt.isPresent()) {
+            Message latest = latestMsgOpt.get();
+            if (latest.getId() != null) {
+                latestMessageId = latest.getId();
+            }
+            if (latest.getCreatedAt() != null && latest.getCreatedAt().isAfter(targetReadAt)) {
+                targetReadAt = latest.getCreatedAt();
+            }
+        }
+
+        member.setLastReadAt(targetReadAt);
+        member.setLastReadMessageId(latestMessageId);
+        conversationMemberRepository.save(member);
+
+        User reader = userRepository.findById(userId).orElse(null);
+        return ReadReceiptEventDto.builder()
+                .conversationId(conversationId)
+                .userId(userId)
+                .displayName(reader != null ? reader.getDisplayName() : "Thành viên")
+                .avatarUrl(reader != null ? reader.getAvatarUrl() : null)
+                .lastReadAt(targetReadAt)
+                .lastReadMessageId(latestMessageId)
+                .build();
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<ConversationMediaDto> getConversationMedia(UUID conversationId, UUID currentUserId, MessageType filterType) {
         if (!conversationMemberRepository.existsByConversationIdAndUserId(conversationId, currentUserId)) {
@@ -649,7 +808,10 @@ public class ChatServiceImpl implements ChatService {
         }
 
         List<Message> mediaMessages = messageRepository
-                .findByConversationIdAndMessageTypeInAndFileUrlIsNotNullOrderByCreatedAtDesc(conversationId, types);
+                .findByConversationIdAndMessageTypeInAndFileUrlIsNotNullOrderByCreatedAtDesc(conversationId, types)
+                .stream()
+                .filter(m -> !m.isRecalledMessage())
+                .collect(Collectors.toList());
 
         if (mediaMessages.isEmpty()) {
             return List.of();
@@ -828,16 +990,19 @@ public class ChatServiceImpl implements ChatService {
 
         Message savedMessage = messageRepository.save(message);
 
-        String basePreview = switch (type) {
-            case IMAGE -> "📷 [Hình ảnh] " + savedMessage.getContent();
-            case FILE -> "📎 [Tệp] " + (savedMessage.getFileName() != null ? savedMessage.getFileName() : savedMessage.getContent());
-            default -> savedMessage.getContent();
-        };
-        String previewContent = savedMessage.isImportant() ? "❗ " + basePreview : basePreview;
+        String previewContent = computeConversationPreview(savedMessage);
+        LocalDateTime savedTime = savedMessage.getCreatedAt() != null ? savedMessage.getCreatedAt() : LocalDateTime.now();
 
         conversation.setLastMessageContent(previewContent);
-        conversation.setLastMessageAt(savedMessage.getCreatedAt() != null ? savedMessage.getCreatedAt() : LocalDateTime.now());
+        conversation.setLastMessageAt(savedTime);
         conversationRepository.save(conversation);
+
+        conversationMemberRepository.findByConversationIdAndUserId(conversationId, senderId)
+                .ifPresent(senderMember -> {
+                    senderMember.setLastReadAt(savedTime);
+                    senderMember.setLastReadMessageId(savedMessage.getId());
+                    conversationMemberRepository.save(senderMember);
+                });
 
         User sender = userRepository.findById(senderId).orElse(null);
         String senderName = sender != null ? sender.getDisplayName() : "Tôi";
@@ -887,5 +1052,47 @@ public class ChatServiceImpl implements ChatService {
                 .sorted(Comparator.comparing((ConversationMemberDto dto) -> dto.getRole() != MemberRole.ADMIN)
                         .thenComparing(dto -> dto.getDisplayName() != null ? dto.getDisplayName() : ""))
                 .collect(Collectors.toList());
+    }
+
+    private long calculateUnreadCount(UUID conversationId, ConversationMember currentMember) {
+        if (currentMember == null || currentMember.getUserId() == null) {
+            return 0L;
+        }
+        LocalDateTime baseline = currentMember.getLastReadAt() != null
+                ? currentMember.getLastReadAt()
+                : currentMember.getJoinedAt();
+        if (baseline == null) {
+            return 0L;
+        }
+        return messageRepository.countUnreadMessagesAfter(conversationId, currentMember.getUserId(), baseline);
+    }
+
+    private String computeConversationPreview(Message msg) {
+        if (msg == null) {
+            return "";
+        }
+        if (msg.isRecalledMessage()) {
+            return MessageDto.RECALLED_PLACEHOLDER;
+        }
+        MessageType type = msg.getMessageType() != null ? msg.getMessageType() : MessageType.TEXT;
+        String basePreview = switch (type) {
+            case IMAGE -> "📷 [Hình ảnh] " + msg.getContent();
+            case FILE -> "📎 [Tệp] " + (msg.getFileName() != null ? msg.getFileName() : msg.getContent());
+            default -> msg.getContent();
+        };
+        return msg.isImportant() ? "❗ " + basePreview : basePreview;
+    }
+
+    private void refreshConversationLastMessagePreviewIfLatest(UUID conversationId, Message updatedMessage) {
+        if (updatedMessage == null || updatedMessage.getId() == null) {
+            return;
+        }
+        Optional<Message> latestOpt = messageRepository.findTopByConversationIdOrderByCreatedAtDesc(conversationId);
+        if (latestOpt.isPresent() && updatedMessage.getId().equals(latestOpt.get().getId())) {
+            conversationRepository.findById(conversationId).ifPresent(conv -> {
+                conv.setLastMessageContent(computeConversationPreview(updatedMessage));
+                conversationRepository.save(conv);
+            });
+        }
     }
 }

@@ -86,6 +86,20 @@ public class DataInitializer implements CommandLineRunner {
                 }
             }
 
+            // Đồng bộ mốc đã đọc ban đầu cho các thành viên cũ chưa có last_read_at
+            List<ConversationMember> allMembers = conversationMemberRepository.findAll();
+            LocalDateTime initReadTime = LocalDateTime.now();
+            boolean anyMemberUpdated = false;
+            for (ConversationMember cm : allMembers) {
+                if (cm.getLastReadAt() == null) {
+                    cm.setLastReadAt(initReadTime);
+                    anyMemberUpdated = true;
+                }
+            }
+            if (anyMemberUpdated) {
+                conversationMemberRepository.saveAll(allMembers);
+            }
+
             log.info("Default user accounts initialization completed.");
         } catch (Exception ex) {
             log.warn("Bỏ qua khởi tạo dữ liệu mẫu do cơ sở dữ liệu chưa sẵn sàng: {}", ex.getMessage());

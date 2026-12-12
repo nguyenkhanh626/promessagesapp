@@ -6,10 +6,13 @@ import com.team17.chatapp.chat.dto.ConversationDto;
 import com.team17.chatapp.chat.dto.ConversationMediaDto;
 import com.team17.chatapp.chat.dto.ConversationMemberDto;
 import com.team17.chatapp.chat.dto.CreateGroupConversationRequest;
+import com.team17.chatapp.chat.dto.EditMessageRequest;
 import com.team17.chatapp.chat.dto.MessageDto;
+import com.team17.chatapp.chat.dto.MessageUpdateEventDto;
 import com.team17.chatapp.chat.dto.PagedMessagesDto;
 import com.team17.chatapp.chat.dto.PinMessageEventDto;
 import com.team17.chatapp.chat.dto.ReactionEventDto;
+import com.team17.chatapp.chat.dto.ReadReceiptEventDto;
 import com.team17.chatapp.chat.dto.SendMessageRequest;
 import com.team17.chatapp.chat.dto.UpdateGroupConversationRequest;
 import com.team17.chatapp.chat.entity.MessageType;
@@ -51,6 +54,12 @@ public interface ChatService {
     List<MessageDto> getPinnedMessages(UUID conversationId, UUID currentUserId);
 
     ReactionEventDto toggleMessageReaction(UUID conversationId, UUID messageId, UUID userId, String emoji);
+
+    MessageUpdateEventDto editMessage(UUID conversationId, UUID messageId, UUID requesterId, EditMessageRequest request);
+
+    MessageUpdateEventDto recallMessage(UUID conversationId, UUID messageId, UUID requesterId);
+
+    ReadReceiptEventDto markConversationAsRead(UUID conversationId, UUID userId);
 
     List<ConversationMediaDto> getConversationMedia(UUID conversationId, UUID currentUserId, MessageType filterType);
 

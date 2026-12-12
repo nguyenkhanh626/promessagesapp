@@ -17,6 +17,8 @@ import java.util.UUID;
 @AllArgsConstructor
 public class MessageDto {
 
+    public static final String RECALLED_PLACEHOLDER = "Tin nhắn đã được thu hồi";
+
     private UUID id;
     private UUID conversationId;
     private UUID senderId;
@@ -32,6 +34,10 @@ public class MessageDto {
     private String pinnedByName;
     private LocalDateTime pinnedAt;
     private boolean important;
+    private boolean edited;
+    private LocalDateTime editedAt;
+    private boolean recalled;
+    private LocalDateTime recalledAt;
     private UUID replyToId;
     private ReplyPreviewDto replyTo;
     @Builder.Default
@@ -59,25 +65,30 @@ public class MessageDto {
             ReplyPreviewDto replyTo,
             List<MessageReactionDto> reactions
     ) {
+        boolean isRecalled = message.isRecalledMessage();
         return MessageDto.builder()
                 .id(message.getId())
                 .conversationId(message.getConversationId())
                 .senderId(message.getSenderId())
                 .senderName(senderName)
                 .senderAvatarUrl(senderAvatarUrl)
-                .content(message.getContent())
+                .content(isRecalled ? RECALLED_PLACEHOLDER : message.getContent())
                 .messageType(message.getMessageType())
-                .fileUrl(message.getFileUrl())
-                .fileName(message.getFileName())
-                .fileSize(message.getFileSize())
-                .pinned(message.isPinned())
-                .pinnedBy(message.getPinnedBy())
-                .pinnedByName(pinnedByName)
-                .pinnedAt(message.getPinnedAt())
-                .important(message.isImportant())
+                .fileUrl(isRecalled ? null : message.getFileUrl())
+                .fileName(isRecalled ? null : message.getFileName())
+                .fileSize(isRecalled ? null : message.getFileSize())
+                .pinned(!isRecalled && message.isPinned())
+                .pinnedBy(isRecalled ? null : message.getPinnedBy())
+                .pinnedByName(isRecalled ? null : pinnedByName)
+                .pinnedAt(isRecalled ? null : message.getPinnedAt())
+                .important(!isRecalled && message.isImportant())
+                .edited(!isRecalled && message.isEditedMessage())
+                .editedAt(isRecalled ? null : message.getEditedAt())
+                .recalled(isRecalled)
+                .recalledAt(message.getRecalledAt())
                 .replyToId(message.getReplyToId())
                 .replyTo(replyTo)
-                .reactions(reactions != null ? reactions : List.of())
+                .reactions(isRecalled ? List.of() : (reactions != null ? reactions : List.of()))
                 .createdAt(message.getCreatedAt())
                 .build();
     }

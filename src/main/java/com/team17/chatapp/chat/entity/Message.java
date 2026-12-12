@@ -63,4 +63,26 @@ public class Message extends BaseEntity {
 
     @Column(name = "reply_to_id")
     private UUID replyToId;
+
+    @Column(name = "is_edited")
+    @Builder.Default
+    private Boolean edited = false;
+
+    @Column(name = "edited_at")
+    private LocalDateTime editedAt;
+
+    @Column(name = "is_recalled")
+    @Builder.Default
+    private Boolean recalled = false;
+
+    @Column(name = "recalled_at")
+    private LocalDateTime recalledAt;
+
+    public boolean isEditedMessage() {
+        return Boolean.TRUE.equals(edited);
+    }
+
+    public boolean isRecalledMessage() {
+        return Boolean.TRUE.equals(recalled);
+    }
 }

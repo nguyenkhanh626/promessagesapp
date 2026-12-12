@@ -10,12 +10,15 @@ import com.team17.chatapp.chat.dto.ConversationMediaDto;
 import com.team17.chatapp.chat.dto.ConversationMemberDto;
 import com.team17.chatapp.chat.dto.CreateGroupConversationRequest;
 import com.team17.chatapp.chat.dto.DirectConversationRequest;
+import com.team17.chatapp.chat.dto.EditMessageRequest;
 import com.team17.chatapp.chat.dto.MessageDto;
+import com.team17.chatapp.chat.dto.MessageUpdateEventDto;
 import com.team17.chatapp.chat.dto.PagedMessagesDto;
 import com.team17.chatapp.chat.dto.PinMessageEventDto;
 import com.team17.chatapp.chat.dto.PresenceEventDto;
 import com.team17.chatapp.chat.dto.ReactionEventDto;
 import com.team17.chatapp.chat.dto.ReactionRequest;
+import com.team17.chatapp.chat.dto.ReadReceiptEventDto;
 import com.team17.chatapp.chat.dto.SendMessageRequest;
 import com.team17.chatapp.chat.dto.TypingEventPayload;
 import com.team17.chatapp.chat.dto.UpdateGroupConversationRequest;
@@ -222,6 +225,44 @@ public class ConversationController {
         User currentUser = getAuthenticatedUser(authentication);
         List<MessageDto> pinnedMessages = chatService.getPinnedMessages(conversationId, currentUser.getId());
         return ResponseEntity.ok(ApiResponse.success(pinnedMessages));
+    }
+
+    @PutMapping("/conversations/{id}/messages/{messageId}")
+    public ResponseEntity<ApiResponse<MessageUpdateEventDto>> editMessage(
+            @PathVariable("id") UUID conversationId,
+            @PathVariable("messageId") UUID messageId,
+            @Valid @RequestBody EditMessageRequest request,
+            Authentication authentication
+    ) {
+        User currentUser = getAuthenticatedUser(authentication);
+        MessageUpdateEventDto event = chatService.editMessage(conversationId, messageId, currentUser.getId(), request);
+        messagingTemplate.convertAndSend("/topic/chat/" + conversationId + "/update", event);
+        notifyConversationParticipants(conversationId, currentUser.getId(), null);
+        return ResponseEntity.ok(ApiResponse.success("Đã chỉnh sửa tin nhắn", event));
+    }
+
+    @DeleteMapping("/conversations/{id}/messages/{messageId}")
+    public ResponseEntity<ApiResponse<MessageUpdateEventDto>> recallMessage(
+            @PathVariable("id") UUID conversationId,
+            @PathVariable("messageId") UUID messageId,
+            Authentication authentication
+    ) {
+        User currentUser = getAuthenticatedUser(authentication);
+        MessageUpdateEventDto event = chatService.recallMessage(conversationId, messageId, currentUser.getId());
+        messagingTemplate.convertAndSend("/topic/chat/" + conversationId + "/update", event);
+        notifyConversationParticipants(conversationId, currentUser.getId(), null);
+        return ResponseEntity.ok(ApiResponse.success("Đã thu hồi tin nhắn", event));
+    }
+
+    @PostMapping("/conversations/{id}/read")
+    public ResponseEntity<ApiResponse<ReadReceiptEventDto>> markConversationAsRead(
+            @PathVariable("id") UUID conversationId,
+            Authentication authentication
+    ) {
+        User currentUser = getAuthenticatedUser(authentication);
+        ReadReceiptEventDto event = chatService.markConversationAsRead(conversationId, currentUser.getId());
+        messagingTemplate.convertAndSend("/topic/chat/" + conversationId + "/read", event);
+        return ResponseEntity.ok(ApiResponse.success("Đã đánh dấu đã xem tin nhắn", event));
     }
 
     @GetMapping("/conversations/{id}/media")
