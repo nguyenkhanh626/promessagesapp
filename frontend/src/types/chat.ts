@@ -20,9 +20,30 @@ export interface ReplyPreview {
   senderId: string
   senderName: string
   content: string
-  messageType: 'TEXT' | 'IMAGE' | 'FILE' | 'VOICE' | 'SYSTEM'
+  messageType: 'TEXT' | 'IMAGE' | 'FILE' | 'VOICE' | 'POLL' | 'SYSTEM'
   fileName?: string
   recalled?: boolean
+}
+
+export interface PollOption {
+  id: string
+  text: string
+  voteCount: number
+  voterIds: string[]
+  voterNames: string[]
+  createdBy?: string
+}
+
+export interface Poll {
+  totalVoters: number
+  options: PollOption[]
+}
+
+export interface PollUpdateEvent {
+  conversationId: string
+  messageId: string
+  message: Message
+  bumped: boolean
 }
 
 export interface PagedMessagesResponse {
@@ -41,11 +62,12 @@ export interface Message {
   senderName: string
   senderAvatarUrl?: string
   content: string
-  messageType: 'TEXT' | 'IMAGE' | 'FILE' | 'VOICE' | 'SYSTEM'
+  messageType: 'TEXT' | 'IMAGE' | 'FILE' | 'VOICE' | 'POLL' | 'SYSTEM'
   fileUrl?: string
   fileName?: string
   fileSize?: number
   durationMs?: number
+  poll?: Poll
   pinned?: boolean
   pinnedBy?: string
   pinnedByName?: string

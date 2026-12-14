@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
+  BarChart3,
   Bot,
   Check,
   CheckCheck,
@@ -49,8 +50,10 @@ import { chatService } from '../../services/chatService'
 import { STATUS_CONFIG } from './UserDirectoryModal'
 import { AiMessageContent } from './AiMessageContent'
 import { ChatSummaryModal } from './ChatSummaryModal'
+import { CreatePollModal } from './CreatePollModal'
 import { EmojiPickerPopover } from './EmojiPickerPopover'
 import { ForwardMessageModal } from './ForwardMessageModal'
+import { PollCard } from './PollCard'
 import { SmartReplyBar } from './SmartReplyBar'
 import { VoiceMessagePlayer } from './VoiceMessagePlayer'
 import { VoiceRecorderBar } from './VoiceRecorderBar'
@@ -88,6 +91,9 @@ interface ChatWindowProps {
   onToggleReaction?: (messageId: string, emoji: string) => Promise<void>
   onForwardMessage?: (message: Message, conversationIds: string[]) => Promise<void>
   onSendVoice?: (file: File, durationMs: number) => Promise<void>
+  onCreatePoll?: (question: string, options: string[]) => Promise<void>
+  onVotePoll?: (message: Message, optionId: string) => Promise<void>
+  onAddPollOption?: (message: Message, text: string) => Promise<void>
   onTypingChange?: (typing: boolean) => void
   typingUsers?: TypingEvent[]
   isSending: boolean
@@ -118,6 +124,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   onToggleReaction,
   onForwardMessage,
   onSendVoice,
+  onCreatePoll,
+  onVotePoll,
+  onAddPollOption,
   onTypingChange,
   typingUsers = [],
   isSending,
@@ -157,6 +166,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [activeReactionPickerMessageId, setActiveReactionPickerMessageId] = useState<string | null>(null)
   const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null)
   const [isRecordingVoice, setIsRecordingVoice] = useState(false)
+  const [showPollModal, setShowPollModal] = useState(false)
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingText, setEditingText] = useState('')
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false)
@@ -1243,6 +1253,22 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                 : false
 
             return messages.map((msg, msgIndex) => {
+              if (msg.messageType === 'POLL') {
+                return (
+                  <div
+                    key={msg.id}
+                    id={`msg-${msg.id}`}
+                    className="flex w-full justify-center px-2 py-1"
+                  >
+                    <PollCard
+                      message={msg}
+                      currentUserId={currentUser?.id}
+                      onVote={(optionId) => onVotePoll?.(msg, optionId)}
+                      onAddOption={(text) => onAddPollOption?.(msg, text)}
+                    />
+                  </div>
+                )
+              }
               if (msg.messageType === 'SYSTEM') {
                 if (msg.content && msg.content.startsWith('CALL_LOG|')) {
                   const parts = msg.content.split('|')
@@ -2279,6 +2305,21 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                   <Mic size={18} />
                 </button>
               )}
+              {onCreatePoll && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setShowComposerEmojiPicker(false)
+                    setShowPollModal(true)
+                  }}
+                  disabled={isSending || isAiSending}
+                  className="hover:text-white p-1 rounded transition-colors disabled:opacity-50"
+                  title="Tạo khảo sát"
+                >
+                  <BarChart3 size={18} />
+                </button>
+              )}
               <button
                 type="button"
                 data-emoji-toggle="true"
@@ -2340,6 +2381,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           onClose={() => setForwardingMessage(null)}
           onForward={(conversationIds) => onForwardMessage(forwardingMessage, conversationIds)}
         />
+      )}
+
+      {showPollModal && onCreatePoll && (
+        <CreatePollModal onClose={() => setShowPollModal(false)} onCreate={onCreatePoll} />
       )}
     </div>
   )

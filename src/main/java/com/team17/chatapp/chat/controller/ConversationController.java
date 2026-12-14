@@ -5,10 +5,12 @@ import com.team17.chatapp.auth.entity.User;
 import com.team17.chatapp.auth.entity.UserStatus;
 import com.team17.chatapp.auth.repository.UserRepository;
 import com.team17.chatapp.chat.dto.AddGroupMembersRequest;
+import com.team17.chatapp.chat.dto.AddPollOptionRequest;
 import com.team17.chatapp.chat.dto.ConversationDto;
 import com.team17.chatapp.chat.dto.ConversationMediaDto;
 import com.team17.chatapp.chat.dto.ConversationMemberDto;
 import com.team17.chatapp.chat.dto.CreateGroupConversationRequest;
+import com.team17.chatapp.chat.dto.CreatePollRequest;
 import com.team17.chatapp.chat.dto.DirectConversationRequest;
 import com.team17.chatapp.chat.dto.EditMessageRequest;
 import com.team17.chatapp.chat.dto.ForwardMessageRequest;
@@ -16,7 +18,9 @@ import com.team17.chatapp.chat.dto.MessageDto;
 import com.team17.chatapp.chat.dto.MessageUpdateEventDto;
 import com.team17.chatapp.chat.dto.PagedMessagesDto;
 import com.team17.chatapp.chat.dto.PinMessageEventDto;
+import com.team17.chatapp.chat.dto.PollUpdateEventDto;
 import com.team17.chatapp.chat.dto.PresenceEventDto;
+import com.team17.chatapp.chat.dto.PollVoteRequest;
 import com.team17.chatapp.chat.dto.ReactionEventDto;
 import com.team17.chatapp.chat.dto.ReactionRequest;
 import com.team17.chatapp.chat.dto.ReadReceiptEventDto;
@@ -343,6 +347,54 @@ public class ConversationController {
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Đã chuyển tiếp tin nhắn", forwarded));
+    }
+
+    @PostMapping("/conversations/{id}/polls")
+    public ResponseEntity<ApiResponse<MessageDto>> createPoll(
+            @PathVariable("id") UUID conversationId,
+            @Valid @RequestBody CreatePollRequest request,
+            Authentication authentication
+    ) {
+        User currentUser = getAuthenticatedUser(authentication);
+        MessageDto pollMessage = chatService.createPoll(conversationId, currentUser.getId(), request);
+
+        messagingTemplate.convertAndSend("/topic/chat/" + conversationId, pollMessage);
+        notifyConversationParticipants(conversationId, currentUser.getId(), pollMessage);
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Tạo khảo sát thành công", pollMessage));
+    }
+
+    @PostMapping("/conversations/{id}/messages/{messageId}/poll/vote")
+    public ResponseEntity<ApiResponse<PollUpdateEventDto>> votePoll(
+            @PathVariable("id") UUID conversationId,
+            @PathVariable("messageId") UUID messageId,
+            @Valid @RequestBody PollVoteRequest request,
+            Authentication authentication
+    ) {
+        User currentUser = getAuthenticatedUser(authentication);
+        PollUpdateEventDto event = chatService.votePoll(conversationId, messageId, currentUser.getId(), request.optionId());
+
+        messagingTemplate.convertAndSend("/topic/chat/" + conversationId + "/poll", event);
+        notifyConversationParticipants(conversationId, currentUser.getId(), event.getMessage());
+
+        return ResponseEntity.ok(ApiResponse.success("Đã ghi nhận bình chọn", event));
+    }
+
+    @PostMapping("/conversations/{id}/messages/{messageId}/poll/options")
+    public ResponseEntity<ApiResponse<PollUpdateEventDto>> addPollOption(
+            @PathVariable("id") UUID conversationId,
+            @PathVariable("messageId") UUID messageId,
+            @Valid @RequestBody AddPollOptionRequest request,
+            Authentication authentication
+    ) {
+        User currentUser = getAuthenticatedUser(authentication);
+        PollUpdateEventDto event = chatService.addPollOption(conversationId, messageId, currentUser.getId(), request.text());
+
+        messagingTemplate.convertAndSend("/topic/chat/" + conversationId + "/poll", event);
+        notifyConversationParticipants(conversationId, currentUser.getId(), event.getMessage());
+
+        return ResponseEntity.ok(ApiResponse.success("Đã thêm lựa chọn", event));
     }
 
     @PostMapping("/conversations/{id}/typing")

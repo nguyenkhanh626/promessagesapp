@@ -45,6 +45,7 @@ public class MessageDto {
     private UUID forwardedFromMessageId;
     @Builder.Default
     private List<MessageReactionDto> reactions = List.of();
+    private PollDto poll;
     private LocalDateTime createdAt;
 
     public static MessageDto from(Message message, String senderName, String senderAvatarUrl) {
@@ -67,6 +68,18 @@ public class MessageDto {
             String pinnedByName,
             ReplyPreviewDto replyTo,
             List<MessageReactionDto> reactions
+    ) {
+        return from(message, senderName, senderAvatarUrl, pinnedByName, replyTo, reactions, null);
+    }
+
+    public static MessageDto from(
+            Message message,
+            String senderName,
+            String senderAvatarUrl,
+            String pinnedByName,
+            ReplyPreviewDto replyTo,
+            List<MessageReactionDto> reactions,
+            PollDto poll
     ) {
         boolean isRecalled = message.isRecalledMessage();
         return MessageDto.builder()
@@ -95,6 +108,7 @@ public class MessageDto {
                 .forwarded(!isRecalled && message.isForwarded())
                 .forwardedFromMessageId(isRecalled ? null : message.getForwardedFromMessageId())
                 .reactions(isRecalled ? List.of() : (reactions != null ? reactions : List.of()))
+                .poll(isRecalled ? null : poll)
                 .createdAt(message.getCreatedAt())
                 .build();
     }

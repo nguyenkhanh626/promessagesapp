@@ -5,6 +5,7 @@ public enum MessageType {
     IMAGE,
     FILE,
     VOICE,
+    POLL,
     SYSTEM
 }
 

@@ -19,6 +19,7 @@ import type {
   Message,
   MessageUpdateEvent,
   PinMessageEvent,
+  PollUpdateEvent,
   PresenceEvent,
   ReactionEvent,
   ReadReceiptEvent,
@@ -631,7 +632,17 @@ export const ChatPage: React.FC = () => {
     }
   }, [])
 
-  // Lắng nghe WebSocket (Chat + Typing + Presence + Nhóm mới + Pin + Reaction + Kết bạn + Sửa/Thu hồi + Đã xem)
+  // 11. Xử lý sự kiện khảo sát (bình chọn / thêm lựa chọn) thời gian thực → cập nhật và kéo xuống cuối
+  const handlePollEvent = useCallback((event: PollUpdateEvent) => {
+    if (!event || !event.message) return
+    setMessages((prev) => {
+      if (event.conversationId !== activeConversationIdRef.current) return prev
+      const withoutPoll = prev.filter((m) => m.id !== event.messageId)
+      return [...withoutPoll, event.message]
+    })
+  }, [])
+
+  // Lắng nghe WebSocket (Chat + Typing + Presence + Nhóm mới + Pin + Reaction + Kết bạn + Sửa/Thu hồi + Đã xem + Khảo sát)
   const { sendTypingSignal } = useChatWebSocket(
     activeConversation ? activeConversation.id : null,
     token,
@@ -643,7 +654,8 @@ export const ChatPage: React.FC = () => {
     handleReactionEvent,
     handleFriendEvent,
     handleMessageUpdateEvent,
-    applyMemberReadReceipt
+    applyMemberReadReceipt,
+    handlePollEvent
   )
 
   const handleTypingChange = useCallback(
@@ -760,6 +772,45 @@ export const ChatPage: React.FC = () => {
       throw err
     } finally {
       setIsSending(false)
+    }
+  }
+
+  // Tạo khảo sát mới trong hội thoại
+  const handleCreatePoll = async (question: string, options: string[]) => {
+    if (!activeConversation) return
+    try {
+      const pollMessage = await chatService.createPoll(activeConversation.id, { question, options })
+      handleIncomingMessage(pollMessage)
+      showToast('Đã tạo khảo sát', 'success')
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Không thể tạo khảo sát.')
+      throw err
+    }
+  }
+
+  // Bình chọn / hủy bình chọn một lựa chọn trong khảo sát
+  const handleVotePoll = async (message: Message, optionId: string) => {
+    if (!activeConversation) return
+    try {
+      const event = await chatService.votePoll(activeConversation.id, message.id, optionId)
+      if (event?.message) {
+        setMessages((prev) => [...prev.filter((m) => m.id !== event.messageId), event.message])
+      }
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Không thể bình chọn.')
+    }
+  }
+
+  // Thêm lựa chọn mới vào khảo sát
+  const handleAddPollOption = async (message: Message, text: string) => {
+    if (!activeConversation) return
+    try {
+      const event = await chatService.addPollOption(activeConversation.id, message.id, text)
+      if (event?.message) {
+        setMessages((prev) => [...prev.filter((m) => m.id !== event.messageId), event.message])
+      }
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Không thể thêm lựa chọn.')
     }
   }
 
@@ -998,6 +1049,9 @@ export const ChatPage: React.FC = () => {
         onToggleReaction={handleToggleReaction}
         onForwardMessage={handleForwardMessage}
         onSendVoice={handleSendVoice}
+        onCreatePoll={handleCreatePoll}
+        onVotePoll={handleVotePoll}
+        onAddPollOption={handleAddPollOption}
         onTypingChange={handleTypingChange}
         typingUsers={typingUsers}
         isSending={isSending}

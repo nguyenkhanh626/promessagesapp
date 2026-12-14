@@ -10,6 +10,7 @@ import type {
   MessageUpdateEvent,
   PagedMessagesResponse,
   PinMessageEvent,
+  PollUpdateEvent,
   PresenceEvent,
   ReactionEvent,
   ReadReceiptEvent,
@@ -159,6 +160,41 @@ export const chatService = {
     const response = await apiClient.post<ApiResponse<Message[]>>(
       `/conversations/${sourceConversationId}/messages/${messageId}/forward`,
       { conversationIds }
+    )
+    return response.data.data
+  },
+
+  async createPoll(
+    conversationId: string,
+    payload: { question: string; options: string[] }
+  ): Promise<Message> {
+    const response = await apiClient.post<ApiResponse<Message>>(
+      `/conversations/${conversationId}/polls`,
+      payload
+    )
+    return response.data.data
+  },
+
+  async votePoll(
+    conversationId: string,
+    messageId: string,
+    optionId: string
+  ): Promise<PollUpdateEvent> {
+    const response = await apiClient.post<ApiResponse<PollUpdateEvent>>(
+      `/conversations/${conversationId}/messages/${messageId}/poll/vote`,
+      { optionId }
+    )
+    return response.data.data
+  },
+
+  async addPollOption(
+    conversationId: string,
+    messageId: string,
+    text: string
+  ): Promise<PollUpdateEvent> {
+    const response = await apiClient.post<ApiResponse<PollUpdateEvent>>(
+      `/conversations/${conversationId}/messages/${messageId}/poll/options`,
+      { text }
     )
     return response.data.data
   },

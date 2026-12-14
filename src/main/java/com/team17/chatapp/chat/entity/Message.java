@@ -50,6 +50,9 @@ public class Message extends BaseEntity {
     @Column(name = "duration_ms")
     private Long durationMs;
 
+    @Column(name = "bumped_at")
+    private LocalDateTime bumpedAt;
+
     @Column(name = "is_pinned", nullable = false, columnDefinition = "boolean default false")
     @Builder.Default
     private boolean pinned = false;

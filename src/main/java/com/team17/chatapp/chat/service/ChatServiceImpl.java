@@ -4,10 +4,12 @@ import com.team17.chatapp.auth.dto.UserDto;
 import com.team17.chatapp.auth.entity.User;
 import com.team17.chatapp.auth.repository.UserRepository;
 import com.team17.chatapp.chat.dto.AddGroupMembersRequest;
+import com.team17.chatapp.chat.dto.AddPollOptionRequest;
 import com.team17.chatapp.chat.dto.ConversationDto;
 import com.team17.chatapp.chat.dto.ConversationMediaDto;
 import com.team17.chatapp.chat.dto.ConversationMemberDto;
 import com.team17.chatapp.chat.dto.CreateGroupConversationRequest;
+import com.team17.chatapp.chat.dto.CreatePollRequest;
 import com.team17.chatapp.chat.dto.EditMessageRequest;
 import com.team17.chatapp.chat.dto.ForwardMessageRequest;
 import com.team17.chatapp.chat.dto.MessageDto;
@@ -15,6 +17,9 @@ import com.team17.chatapp.chat.dto.MessageReactionDto;
 import com.team17.chatapp.chat.dto.MessageUpdateEventDto;
 import com.team17.chatapp.chat.dto.PagedMessagesDto;
 import com.team17.chatapp.chat.dto.PinMessageEventDto;
+import com.team17.chatapp.chat.dto.PollDto;
+import com.team17.chatapp.chat.dto.PollOptionDto;
+import com.team17.chatapp.chat.dto.PollUpdateEventDto;
 import com.team17.chatapp.chat.dto.ReactionEventDto;
 import com.team17.chatapp.chat.dto.ReadReceiptEventDto;
 import com.team17.chatapp.chat.dto.ReplyPreviewDto;
@@ -27,10 +32,14 @@ import com.team17.chatapp.chat.entity.MemberRole;
 import com.team17.chatapp.chat.entity.Message;
 import com.team17.chatapp.chat.entity.MessageReaction;
 import com.team17.chatapp.chat.entity.MessageType;
+import com.team17.chatapp.chat.entity.PollOption;
+import com.team17.chatapp.chat.entity.PollVote;
 import com.team17.chatapp.chat.repository.ConversationMemberRepository;
 import com.team17.chatapp.chat.repository.ConversationRepository;
 import com.team17.chatapp.chat.repository.MessageReactionRepository;
 import com.team17.chatapp.chat.repository.MessageRepository;
+import com.team17.chatapp.chat.repository.PollOptionRepository;
+import com.team17.chatapp.chat.repository.PollVoteRepository;
 import com.team17.chatapp.exception.AppException;
 import com.team17.chatapp.friend.service.FriendshipService;
 import com.team17.chatapp.notification.entity.NotificationType;
@@ -49,6 +58,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -68,6 +79,8 @@ public class ChatServiceImpl implements ChatService {
     private final ConversationMemberRepository conversationMemberRepository;
     private final MessageRepository messageRepository;
     private final MessageReactionRepository messageReactionRepository;
+    private final PollOptionRepository pollOptionRepository;
+    private final PollVoteRepository pollVoteRepository;
     private final UserRepository userRepository;
 
     @Autowired(required = false)
@@ -679,8 +692,9 @@ public class ChatServiceImpl implements ChatService {
         }
 
         if (message.getMessageType() == MessageType.SYSTEM
+                || message.getMessageType() == MessageType.POLL
                 || (message.getContent() != null && message.getContent().startsWith("GROUP_CALL_INVITE:"))) {
-            throw new AppException("Không thể chỉnh sửa tin nhắn hệ thống", HttpStatus.BAD_REQUEST);
+            throw new AppException("Không thể chỉnh sửa tin nhắn này", HttpStatus.BAD_REQUEST);
         }
 
         String updatedContent = request != null && request.getContent() != null ? request.getContent().trim() : "";
@@ -723,6 +737,10 @@ public class ChatServiceImpl implements ChatService {
 
         if (!message.getSenderId().equals(requesterId)) {
             throw new AppException("Bạn chỉ có thể thu hồi tin nhắn của chính mình", HttpStatus.FORBIDDEN);
+        }
+
+        if (message.getMessageType() == MessageType.POLL) {
+            throw new AppException("Không thể thu hồi tin nhắn khảo sát", HttpStatus.BAD_REQUEST);
         }
 
         if (message.getMessageType() == MessageType.SYSTEM
@@ -867,6 +885,24 @@ public class ChatServiceImpl implements ChatService {
         Map<UUID, List<MessageReaction>> reactionsByMessageId = allReactions.stream()
                 .collect(Collectors.groupingBy(MessageReaction::getMessageId));
 
+        Set<UUID> pollMessageIds = messages.stream()
+                .filter(m -> m.getMessageType() == MessageType.POLL && !m.isRecalledMessage())
+                .map(Message::getId)
+                .filter(id -> id != null)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+
+        List<PollOption> allPollOptions = pollMessageIds.isEmpty()
+                ? List.of()
+                : pollOptionRepository.findByMessageIdInOrderByPositionAsc(pollMessageIds);
+        List<PollVote> allPollVotes = pollMessageIds.isEmpty()
+                ? List.of()
+                : pollVoteRepository.findByMessageIdIn(pollMessageIds);
+
+        Map<UUID, List<PollOption>> pollOptionsByMessage = allPollOptions.stream()
+                .collect(Collectors.groupingBy(PollOption::getMessageId));
+        Map<UUID, List<PollVote>> pollVotesByMessage = allPollVotes.stream()
+                .collect(Collectors.groupingBy(PollVote::getMessageId));
+
         Set<UUID> userIds = new LinkedHashSet<>();
         for (Message msg : messages) {
             if (msg.getSenderId() != null) userIds.add(msg.getSenderId());
@@ -878,11 +914,50 @@ public class ChatServiceImpl implements ChatService {
         for (MessageReaction r : allReactions) {
             if (r.getUserId() != null) userIds.add(r.getUserId());
         }
+        for (PollVote v : allPollVotes) {
+            if (v.getUserId() != null) userIds.add(v.getUserId());
+        }
 
         Map<UUID, User> userMap = userIds.isEmpty()
                 ? Map.of()
                 : userRepository.findAllById(userIds).stream()
                         .collect(Collectors.toMap(User::getId, u -> u));
+
+        Map<UUID, PollDto> pollByMessageId = new HashMap<>();
+        for (UUID pollId : pollMessageIds) {
+            List<PollOption> options = pollOptionsByMessage.getOrDefault(pollId, List.of());
+            List<PollVote> votes = pollVotesByMessage.getOrDefault(pollId, List.of());
+            Set<UUID> voters = votes.stream()
+                    .map(PollVote::getUserId)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+
+            List<PollOptionDto> optionDtos = options.stream().map(option -> {
+                List<UUID> voterIds = votes.stream()
+                        .filter(vote -> vote.getOptionId().equals(option.getId()))
+                        .map(PollVote::getUserId)
+                        .distinct()
+                        .collect(Collectors.toList());
+                List<String> voterNames = voterIds.stream()
+                        .map(uid -> {
+                            User voter = userMap.get(uid);
+                            return voter != null ? voter.getDisplayName() : "Thành viên";
+                        })
+                        .collect(Collectors.toList());
+                return PollOptionDto.builder()
+                        .id(option.getId())
+                        .text(option.getText())
+                        .voteCount(voterIds.size())
+                        .voterIds(voterIds)
+                        .voterNames(voterNames)
+                        .createdBy(option.getCreatedBy())
+                        .build();
+            }).collect(Collectors.toList());
+
+            pollByMessageId.put(pollId, PollDto.builder()
+                    .totalVoters(voters.size())
+                    .options(optionDtos)
+                    .build());
+        }
 
         return messages.stream().map(msg -> {
             User sender = userMap.get(msg.getSenderId());
@@ -906,7 +981,8 @@ public class ChatServiceImpl implements ChatService {
                     userMap
             );
 
-            return MessageDto.from(msg, senderName, senderAvatar, pinnedByName, replyPreview, reactionDtos);
+            return MessageDto.from(msg, senderName, senderAvatar, pinnedByName, replyPreview, reactionDtos,
+                    pollByMessageId.get(msg.getId()));
         }).collect(Collectors.toList());
     }
 
@@ -1045,6 +1121,9 @@ public class ChatServiceImpl implements ChatService {
         if (source.isRecalledMessage()) {
             throw new AppException("Không thể chuyển tiếp tin nhắn đã được thu hồi", HttpStatus.BAD_REQUEST);
         }
+        if (source.getMessageType() == MessageType.POLL) {
+            throw new AppException("Không thể chuyển tiếp tin nhắn khảo sát", HttpStatus.BAD_REQUEST);
+        }
         if (source.getMessageType() == MessageType.SYSTEM
                 || (source.getContent() != null && (source.getContent().startsWith("GROUP_CALL_INVITE:")
                         || source.getContent().startsWith("CALL_LOG|")))) {
@@ -1079,6 +1158,199 @@ public class ChatServiceImpl implements ChatService {
         log.info("Chuyển tiếp tin nhắn {} từ hội thoại {} tới {} hội thoại bởi {}",
                 messageId, sourceConversationId, results.size(), requesterId);
         return results;
+    }
+
+    @Override
+    @Transactional
+    public MessageDto createPoll(UUID conversationId, UUID creatorId, CreatePollRequest request) {
+        if (!conversationMemberRepository.existsByConversationIdAndUserId(conversationId, creatorId)) {
+            throw new AppException("Bạn không phải thành viên của cuộc trò chuyện này", HttpStatus.FORBIDDEN);
+        }
+        Conversation conversation = conversationRepository.findById(conversationId)
+                .orElseThrow(() -> new AppException("Cuộc trò chuyện không tồn tại", HttpStatus.NOT_FOUND));
+
+        String question = request != null && request.getQuestion() != null ? request.getQuestion().trim() : "";
+        if (question.isEmpty()) {
+            throw new AppException("Câu hỏi khảo sát không được để trống", HttpStatus.BAD_REQUEST);
+        }
+        if (question.length() > 300) {
+            question = question.substring(0, 300);
+        }
+
+        List<String> options = normalizePollOptions(request != null ? request.getOptions() : null);
+        if (options.size() < 2) {
+            throw new AppException("Khảo sát cần ít nhất 2 lựa chọn", HttpStatus.BAD_REQUEST);
+        }
+
+        Message message = Message.builder()
+                .conversationId(conversationId)
+                .senderId(creatorId)
+                .content(question)
+                .messageType(MessageType.POLL)
+                .build();
+        Message savedMessage = messageRepository.save(message);
+
+        int position = 1;
+        for (String optionText : options) {
+            pollOptionRepository.save(PollOption.builder()
+                    .messageId(savedMessage.getId())
+                    .text(optionText)
+                    .position(position++)
+                    .createdBy(creatorId)
+                    .build());
+        }
+
+        LocalDateTime savedTime = savedMessage.getCreatedAt() != null ? savedMessage.getCreatedAt() : LocalDateTime.now();
+        conversation.setLastMessageContent(computeConversationPreview(savedMessage));
+        conversation.setLastMessageAt(savedTime);
+        conversationRepository.save(conversation);
+
+        conversationMemberRepository.findByConversationIdAndUserId(conversationId, creatorId)
+                .ifPresent(member -> {
+                    member.setLastReadAt(savedTime);
+                    member.setLastReadMessageId(savedMessage.getId());
+                    conversationMemberRepository.save(member);
+                });
+
+        log.info("Tạo khảo sát trong hội thoại {} bởi {} với {} lựa chọn", conversationId, creatorId, options.size());
+        List<MessageDto> mapped = mapMessagesToDtos(List.of(savedMessage));
+        return mapped.isEmpty() ? MessageDto.from(savedMessage, "Tôi", null) : mapped.get(0);
+    }
+
+    @Override
+    @Transactional
+    public PollUpdateEventDto votePoll(UUID conversationId, UUID messageId, UUID userId, UUID optionId) {
+        if (!conversationMemberRepository.existsByConversationIdAndUserId(conversationId, userId)) {
+            throw new AppException("Bạn không phải thành viên của cuộc trò chuyện này", HttpStatus.FORBIDDEN);
+        }
+        Message message = requirePollMessage(conversationId, messageId);
+
+        if (optionId == null) {
+            throw new AppException("Lựa chọn không hợp lệ", HttpStatus.BAD_REQUEST);
+        }
+        PollOption option = pollOptionRepository.findById(optionId)
+                .orElseThrow(() -> new AppException("Lựa chọn không tồn tại", HttpStatus.NOT_FOUND));
+        if (!option.getMessageId().equals(messageId)) {
+            throw new AppException("Lựa chọn không thuộc khảo sát này", HttpStatus.BAD_REQUEST);
+        }
+
+        Optional<PollVote> existingVote = pollVoteRepository.findByMessageIdAndUserId(messageId, userId);
+        if (existingVote.isPresent() && existingVote.get().getOptionId().equals(optionId)) {
+            // Bấm lại đúng lựa chọn đã chọn → hủy phiếu
+            pollVoteRepository.delete(existingVote.get());
+        } else if (existingVote.isPresent()) {
+            // Đổi sang lựa chọn khác → cập nhật phiếu hiện tại
+            PollVote vote = existingVote.get();
+            vote.setOptionId(optionId);
+            pollVoteRepository.save(vote);
+        } else {
+            pollVoteRepository.save(PollVote.builder()
+                    .messageId(messageId)
+                    .optionId(optionId)
+                    .userId(userId)
+                    .build());
+        }
+
+        bumpPollMessage(conversationId, message);
+        log.info("Người dùng {} bình chọn khảo sát {} trong hội thoại {}", userId, messageId, conversationId);
+        return buildPollUpdateEvent(conversationId, message);
+    }
+
+    @Override
+    @Transactional
+    public PollUpdateEventDto addPollOption(UUID conversationId, UUID messageId, UUID userId, String text) {
+        if (!conversationMemberRepository.existsByConversationIdAndUserId(conversationId, userId)) {
+            throw new AppException("Bạn không phải thành viên của cuộc trò chuyện này", HttpStatus.FORBIDDEN);
+        }
+        Message message = requirePollMessage(conversationId, messageId);
+
+        String optionText = text != null ? text.trim() : "";
+        if (optionText.isEmpty()) {
+            throw new AppException("Nội dung lựa chọn không được để trống", HttpStatus.BAD_REQUEST);
+        }
+        if (optionText.length() > 200) {
+            throw new AppException("Lựa chọn tối đa 200 ký tự", HttpStatus.BAD_REQUEST);
+        }
+        long existingCount = pollOptionRepository.countByMessageId(messageId);
+        if (existingCount >= 10) {
+            throw new AppException("Khảo sát tối đa 10 lựa chọn", HttpStatus.BAD_REQUEST);
+        }
+        if (pollOptionRepository.existsByMessageIdAndTextIgnoreCase(messageId, optionText)) {
+            throw new AppException("Lựa chọn này đã tồn tại", HttpStatus.BAD_REQUEST);
+        }
+
+        pollOptionRepository.save(PollOption.builder()
+                .messageId(messageId)
+                .text(optionText)
+                .position((int) existingCount + 1)
+                .createdBy(userId)
+                .build());
+
+        bumpPollMessage(conversationId, message);
+        log.info("Người dùng {} thêm lựa chọn vào khảo sát {} trong hội thoại {}", userId, messageId, conversationId);
+        return buildPollUpdateEvent(conversationId, message);
+    }
+
+    private Message requirePollMessage(UUID conversationId, UUID messageId) {
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new AppException("Không tìm thấy khảo sát", HttpStatus.NOT_FOUND));
+        if (!message.getConversationId().equals(conversationId)) {
+            throw new AppException("Khảo sát không thuộc cuộc trò chuyện này", HttpStatus.BAD_REQUEST);
+        }
+        if (message.getMessageType() != MessageType.POLL) {
+            throw new AppException("Tin nhắn không phải là khảo sát", HttpStatus.BAD_REQUEST);
+        }
+        if (message.isRecalledMessage()) {
+            throw new AppException("Khảo sát đã bị thu hồi", HttpStatus.BAD_REQUEST);
+        }
+        return message;
+    }
+
+    private List<String> normalizePollOptions(List<String> rawOptions) {
+        if (rawOptions == null) {
+            return List.of();
+        }
+        LinkedHashMap<String, String> uniqueOptions = new LinkedHashMap<>();
+        for (String raw : rawOptions) {
+            if (raw == null) {
+                continue;
+            }
+            String trimmed = raw.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (trimmed.length() > 200) {
+                trimmed = trimmed.substring(0, 200);
+            }
+            uniqueOptions.putIfAbsent(trimmed.toLowerCase(Locale.ROOT), trimmed);
+        }
+        List<String> result = new ArrayList<>(uniqueOptions.values());
+        if (result.size() > 10) {
+            result = result.subList(0, 10);
+        }
+        return result;
+    }
+
+    private void bumpPollMessage(UUID conversationId, Message message) {
+        LocalDateTime now = LocalDateTime.now();
+        message.setBumpedAt(now);
+        messageRepository.save(message);
+        conversationRepository.findById(conversationId).ifPresent(conversation -> {
+            conversation.setLastMessageContent(computeConversationPreview(message));
+            conversation.setLastMessageAt(now);
+            conversationRepository.save(conversation);
+        });
+    }
+
+    private PollUpdateEventDto buildPollUpdateEvent(UUID conversationId, Message message) {
+        List<MessageDto> mapped = mapMessagesToDtos(List.of(message));
+        MessageDto dto = mapped.isEmpty() ? MessageDto.from(message, "Thành viên", null) : mapped.get(0);
+        return PollUpdateEventDto.builder()
+                .conversationId(conversationId)
+                .messageId(message.getId())
+                .message(dto)
+                .bumped(true)
+                .build();
     }
 
     private void notifyMentionedMembers(Conversation conversation, Message savedMessage, User sender) {
@@ -1212,6 +1484,7 @@ public class ChatServiceImpl implements ChatService {
             case IMAGE -> "📷 [Hình ảnh] " + msg.getContent();
             case FILE -> "📎 [Tệp] " + (msg.getFileName() != null ? msg.getFileName() : msg.getContent());
             case VOICE -> "🎤 [Tin nhắn thoại]";
+            case POLL -> "📊 " + msg.getContent();
             default -> msg.getContent();
         };
         return msg.isImportant() ? "❗ " + basePreview : basePreview;

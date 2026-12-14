@@ -5,6 +5,7 @@ import type {
   Message,
   MessageUpdateEvent,
   PinMessageEvent,
+  PollUpdateEvent,
   PresenceEvent,
   ReactionEvent,
   ReadReceiptEvent,
@@ -45,6 +46,11 @@ function subscribeConversationChannels(socket: WebSocket | null, convId: string)
     `id:sub-read-${convId}`,
     `destination:/topic/chat/${convId}/read`,
   ])
+  sendStompFrame(socket, [
+    'SUBSCRIBE',
+    `id:sub-poll-${convId}`,
+    `destination:/topic/chat/${convId}/poll`,
+  ])
 }
 
 function unsubscribeConversationChannels(socket: WebSocket | null, convId: string) {
@@ -54,6 +60,7 @@ function unsubscribeConversationChannels(socket: WebSocket | null, convId: strin
   sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-reaction-${convId}`])
   sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-update-${convId}`])
   sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-read-${convId}`])
+  sendStompFrame(socket, ['UNSUBSCRIBE', `id:sub-poll-${convId}`])
 }
 
 export function useChatWebSocket(
@@ -67,7 +74,8 @@ export function useChatWebSocket(
   onReactionEvent?: (event: ReactionEvent) => void,
   onFriendEvent?: (event: FriendRealtimeEvent) => void,
   onMessageUpdateEvent?: (event: MessageUpdateEvent) => void,
-  onReadReceiptEvent?: (event: ReadReceiptEvent) => void
+  onReadReceiptEvent?: (event: ReadReceiptEvent) => void,
+  onPollEvent?: (event: PollUpdateEvent) => void
 ) {
   const wsRef = useRef<WebSocket | null>(null)
   const isConnectedRef = useRef<boolean>(false)
@@ -86,6 +94,7 @@ export function useChatWebSocket(
     onFriendEvent,
     onMessageUpdateEvent,
     onReadReceiptEvent,
+    onPollEvent,
   })
   handlersRef.current = {
     onNewMessage,
@@ -97,6 +106,7 @@ export function useChatWebSocket(
     onFriendEvent,
     onMessageUpdateEvent,
     onReadReceiptEvent,
+    onPollEvent,
   }
 
   // 1. Duy trì MỘT kết nối STOMP WebSocket bền vững duy nhất xuyên suốt phiên đăng nhập
@@ -218,6 +228,10 @@ export function useChatWebSocket(
                 } else if (headersPart.includes('/pin')) {
                   if (h.onPinEvent && parsed && parsed.messageId) {
                     h.onPinEvent(parsed as PinMessageEvent)
+                  }
+                } else if (headersPart.includes('/poll')) {
+                  if (h.onPollEvent && parsed && parsed.messageId) {
+                    h.onPollEvent(parsed as PollUpdateEvent)
                   }
                 } else if (headersPart.includes('/typing')) {
                   if (h.onTypingEvent && parsed && parsed.conversationId) {

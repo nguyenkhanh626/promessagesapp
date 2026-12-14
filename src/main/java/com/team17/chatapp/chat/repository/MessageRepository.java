@@ -17,9 +17,16 @@ import java.util.UUID;
 @Repository
 public interface MessageRepository extends JpaRepository<Message, UUID> {
 
-    Page<Message> findByConversationIdOrderByCreatedAtDesc(UUID conversationId, Pageable pageable);
+    @Query("SELECT m FROM Message m WHERE m.conversationId = :conversationId " +
+           "ORDER BY COALESCE(m.bumpedAt, m.createdAt) DESC")
+    Page<Message> findByConversationIdOrderByCreatedAtDesc(
+            @Param("conversationId") UUID conversationId,
+            Pageable pageable
+    );
 
-    List<Message> findByConversationIdOrderByCreatedAtAsc(UUID conversationId);
+    @Query("SELECT m FROM Message m WHERE m.conversationId = :conversationId " +
+           "ORDER BY COALESCE(m.bumpedAt, m.createdAt) ASC")
+    List<Message> findByConversationIdOrderByCreatedAtAsc(@Param("conversationId") UUID conversationId);
 
     Optional<Message> findTopByConversationIdOrderByCreatedAtDesc(UUID conversationId);
 
