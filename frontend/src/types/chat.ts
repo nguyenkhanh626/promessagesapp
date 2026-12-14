@@ -20,7 +20,7 @@ export interface ReplyPreview {
   senderId: string
   senderName: string
   content: string
-  messageType: 'TEXT' | 'IMAGE' | 'FILE' | 'SYSTEM'
+  messageType: 'TEXT' | 'IMAGE' | 'FILE' | 'VOICE' | 'SYSTEM'
   fileName?: string
   recalled?: boolean
 }
@@ -41,10 +41,11 @@ export interface Message {
   senderName: string
   senderAvatarUrl?: string
   content: string
-  messageType: 'TEXT' | 'IMAGE' | 'FILE' | 'SYSTEM'
+  messageType: 'TEXT' | 'IMAGE' | 'FILE' | 'VOICE' | 'SYSTEM'
   fileUrl?: string
   fileName?: string
   fileSize?: number
+  durationMs?: number
   pinned?: boolean
   pinnedBy?: string
   pinnedByName?: string
@@ -91,10 +92,11 @@ export interface Conversation {
 
 export interface SendMessagePayload {
   content: string
-  messageType?: 'TEXT' | 'IMAGE' | 'FILE' | 'SYSTEM'
+  messageType?: 'TEXT' | 'IMAGE' | 'FILE' | 'VOICE' | 'SYSTEM'
   fileUrl?: string
   fileName?: string
   fileSize?: number
+  durationMs?: number
   important?: boolean
   replyToId?: string
 }

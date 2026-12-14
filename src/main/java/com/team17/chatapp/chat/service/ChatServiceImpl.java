@@ -966,6 +966,8 @@ public class ChatServiceImpl implements ChatService {
                 rawContent = request.getFileName() != null ? request.getFileName() : "Đã gửi một hình ảnh";
             } else if (type == MessageType.FILE) {
                 rawContent = request.getFileName() != null ? request.getFileName() : "Đã gửi một tệp đính kèm";
+            } else if (type == MessageType.VOICE) {
+                rawContent = "Tin nhắn thoại";
             }
         }
 
@@ -991,6 +993,7 @@ public class ChatServiceImpl implements ChatService {
                 .fileUrl(request.getFileUrl())
                 .fileName(request.getFileName())
                 .fileSize(request.getFileSize())
+                .durationMs(request.getDurationMs())
                 .important(request.isImportant())
                 .replyToId(validatedReplyToId)
                 .forwarded(request.isForwarded())
@@ -1208,6 +1211,7 @@ public class ChatServiceImpl implements ChatService {
         String basePreview = switch (type) {
             case IMAGE -> "📷 [Hình ảnh] " + msg.getContent();
             case FILE -> "📎 [Tệp] " + (msg.getFileName() != null ? msg.getFileName() : msg.getContent());
+            case VOICE -> "🎤 [Tin nhắn thoại]";
             default -> msg.getContent();
         };
         return msg.isImportant() ? "❗ " + basePreview : basePreview;

@@ -13,6 +13,7 @@ import {
   Image as ImageIcon,
   Loader2,
   MessageSquare,
+  Mic,
   MoreVertical,
   PanelLeft,
   Paperclip,
@@ -51,6 +52,8 @@ import { ChatSummaryModal } from './ChatSummaryModal'
 import { EmojiPickerPopover } from './EmojiPickerPopover'
 import { ForwardMessageModal } from './ForwardMessageModal'
 import { SmartReplyBar } from './SmartReplyBar'
+import { VoiceMessagePlayer } from './VoiceMessagePlayer'
+import { VoiceRecorderBar } from './VoiceRecorderBar'
 import { isPdfFile, type PreviewableFile } from './FilePreviewModal'
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const
@@ -84,6 +87,7 @@ interface ChatWindowProps {
   onTogglePinMessage?: (message: Message) => Promise<void>
   onToggleReaction?: (messageId: string, emoji: string) => Promise<void>
   onForwardMessage?: (message: Message, conversationIds: string[]) => Promise<void>
+  onSendVoice?: (file: File, durationMs: number) => Promise<void>
   onTypingChange?: (typing: boolean) => void
   typingUsers?: TypingEvent[]
   isSending: boolean
@@ -113,6 +117,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   onTogglePinMessage,
   onToggleReaction,
   onForwardMessage,
+  onSendVoice,
   onTypingChange,
   typingUsers = [],
   isSending,
@@ -151,6 +156,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [showComposerEmojiPicker, setShowComposerEmojiPicker] = useState(false)
   const [activeReactionPickerMessageId, setActiveReactionPickerMessageId] = useState<string | null>(null)
   const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null)
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false)
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingText, setEditingText] = useState('')
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false)
@@ -1394,8 +1400,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             const isMe = msg.senderId === currentUser?.id
             const isRecalled = Boolean(msg.recalled)
             const isEditingThis = editingMessageId === msg.id && !isRecalled
-            const isImage = !isRecalled && msg.messageType === 'IMAGE' && msg.fileUrl
-            const isFile = !isRecalled && msg.messageType === 'FILE' && msg.fileUrl
+        const isImage = !isRecalled && msg.messageType === 'IMAGE' && msg.fileUrl
+        const isFile = !isRecalled && msg.messageType === 'FILE' && msg.fileUrl
+        const isVoice = !isRecalled && msg.messageType === 'VOICE' && msg.fileUrl
             const isHighlighted = highlightedMessageId === msg.id
             const reactions = isRecalled ? [] : msg.reactions || []
             const msgReaders = readersByMessageId.get(msg.id) || []
@@ -1656,6 +1663,15 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                                 : msg.replyTo.content}
                         </p>
                       </button>
+                    )}
+
+                    {/* Render tin nhắn thoại (Voice Message) */}
+                    {isVoice && (
+                      <VoiceMessagePlayer
+                        src={resolveFileUrl(msg.fileUrl as string)}
+                        durationMs={msg.durationMs}
+                        isMe={isMe}
+                      />
                     )}
 
                     {/* Render Hình ảnh đính kèm */}
@@ -2008,7 +2024,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       )}
 
       {/* Thanh hiển thị tin nhắn đang trả lời trích dẫn (Reply Preview Banner) */}
-      {replyingTo && (
+      {!isRecordingVoice && replyingTo && (
         <div className="px-4 py-2 bg-[#24242c] border-t border-[#383844] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0 border-l-2 border-[#7f85f5] pl-3">
             <Reply size={15} className="text-[#9ba0ff] shrink-0" />
@@ -2055,7 +2071,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       )}
 
       {/* Thanh xem trước File/Ảnh đã chọn trước khi gửi */}
-      {selectedFile && (
+      {!isRecordingVoice && selectedFile && (
         <div className="px-4 py-2.5 bg-[#252525] border-t border-[#383838] flex items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
             {filePreviewUrl ? (
@@ -2113,6 +2129,21 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
         />
 
         <form onSubmit={handleSend} className="relative flex items-center gap-2">
+          {isRecordingVoice && onSendVoice ? (
+            <VoiceRecorderBar
+              isSending={isSending}
+              onCancel={() => {
+                setIsRecordingVoice(false)
+                focusMessageInput()
+              }}
+              onSend={async (file, durationMs) => {
+                await onSendVoice(file, durationMs)
+                setIsRecordingVoice(false)
+                focusMessageInput()
+              }}
+            />
+          ) : (
+          <>
           {mentionQuery && filteredMentionOptions.length > 0 && (
             <div className="absolute bottom-full left-0 mb-2 w-80 max-w-full rounded-xl bg-[#25242c] border border-[#3d3c49] shadow-2xl overflow-hidden z-40">
               <div className="px-3 py-1.5 text-[11px] font-semibold text-gray-400 border-b border-[#34333e]">
@@ -2233,6 +2264,21 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               >
                 <Paperclip size={18} />
               </button>
+              {onSendVoice && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setShowComposerEmojiPicker(false)
+                    setIsRecordingVoice(true)
+                  }}
+                  disabled={isSending || isAiSending}
+                  className="hover:text-white p-1 rounded transition-colors disabled:opacity-50"
+                  title="Ghi âm tin nhắn thoại"
+                >
+                  <Mic size={18} />
+                </button>
+              )}
               <button
                 type="button"
                 data-emoji-toggle="true"
@@ -2274,6 +2320,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           >
             {isSending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
           </button>
+          </>
+          )}
         </form>
       </div>
 

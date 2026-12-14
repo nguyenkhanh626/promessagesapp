@@ -149,6 +149,10 @@ public class FileStorageServiceImpl implements FileStorageService {
             case "webm" -> "video/webm";
             case "mp3" -> "audio/mpeg";
             case "wav" -> "audio/wav";
+            case "weba" -> "audio/webm";
+            case "ogg", "oga" -> "audio/ogg";
+            case "m4a" -> "audio/mp4";
+            case "opus" -> "audio/ogg";
             default -> null;
         };
         if (mapped != null) {

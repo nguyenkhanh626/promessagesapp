@@ -740,6 +740,29 @@ export const ChatPage: React.FC = () => {
     }
   }
 
+  // Gửi tin nhắn thoại (bản ghi âm đã được tạo phía client)
+  const handleSendVoice = async (file: File, durationMs: number) => {
+    if (!activeConversation) return
+    setIsSending(true)
+    try {
+      const uploaded = await chatService.uploadFile(file)
+      const sentMsg = await chatService.sendMessage(activeConversation.id, {
+        content: 'Tin nhắn thoại',
+        messageType: 'VOICE',
+        fileUrl: uploaded.fileUrl,
+        fileName: uploaded.originalFileName,
+        fileSize: uploaded.fileSize,
+        durationMs,
+      })
+      handleIncomingMessage(sentMsg)
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Không thể gửi tin nhắn thoại.')
+      throw err
+    } finally {
+      setIsSending(false)
+    }
+  }
+
   // Thả / Gỡ cảm xúc Emoji
   const handleToggleReaction = async (messageId: string, emoji: string) => {
     if (!activeConversation) return
@@ -974,6 +997,7 @@ export const ChatPage: React.FC = () => {
         onTogglePinMessage={handleTogglePinMessage}
         onToggleReaction={handleToggleReaction}
         onForwardMessage={handleForwardMessage}
+        onSendVoice={handleSendVoice}
         onTypingChange={handleTypingChange}
         typingUsers={typingUsers}
         isSending={isSending}

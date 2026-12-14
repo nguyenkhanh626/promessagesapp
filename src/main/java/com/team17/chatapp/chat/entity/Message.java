@@ -47,6 +47,9 @@ public class Message extends BaseEntity {
     @Column(name = "file_size")
     private Long fileSize;
 
+    @Column(name = "duration_ms")
+    private Long durationMs;
+
     @Column(name = "is_pinned", nullable = false, columnDefinition = "boolean default false")
     @Builder.Default
     private boolean pinned = false;

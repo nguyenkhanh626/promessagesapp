@@ -29,6 +29,7 @@ public class MessageDto {
     private String fileUrl;
     private String fileName;
     private Long fileSize;
+    private Long durationMs;
     private boolean pinned;
     private UUID pinnedBy;
     private String pinnedByName;
@@ -79,6 +80,7 @@ public class MessageDto {
                 .fileUrl(isRecalled ? null : message.getFileUrl())
                 .fileName(isRecalled ? null : message.getFileName())
                 .fileSize(isRecalled ? null : message.getFileSize())
+                .durationMs(isRecalled ? null : message.getDurationMs())
                 .pinned(!isRecalled && message.isPinned())
                 .pinnedBy(isRecalled ? null : message.getPinnedBy())
                 .pinnedByName(isRecalled ? null : pinnedByName)

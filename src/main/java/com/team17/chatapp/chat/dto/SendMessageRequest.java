@@ -25,6 +25,8 @@ public class SendMessageRequest {
 
     private Long fileSize;
 
+    private Long durationMs;
+
     @Builder.Default
     private Boolean important = false;
 

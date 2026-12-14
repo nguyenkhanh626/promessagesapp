@@ -55,7 +55,8 @@ public class FileController {
 
         // Chặn mở inline trực tiếp đối với image/svg+xml để phòng chống XSS nhúng script trong SVG
         boolean isSafeInlineImage = contentType.startsWith("image/") && !contentType.equalsIgnoreCase("image/svg+xml");
-        boolean inlinePreviewable = isSafeInlineImage || contentType.equalsIgnoreCase("application/pdf");
+        boolean isInlineAudio = contentType.toLowerCase().startsWith("audio/");
+        boolean inlinePreviewable = isSafeInlineImage || isInlineAudio || contentType.equalsIgnoreCase("application/pdf");
 
         String displayFileName = resolveCleanDisplayName(requestedDisplayName, resource.getFilename());
         String dispositionType = (download || !inlinePreviewable) ? "attachment" : "inline";
