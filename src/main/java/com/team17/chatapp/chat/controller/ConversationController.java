@@ -11,6 +11,7 @@ import com.team17.chatapp.chat.dto.ConversationMemberDto;
 import com.team17.chatapp.chat.dto.CreateGroupConversationRequest;
 import com.team17.chatapp.chat.dto.DirectConversationRequest;
 import com.team17.chatapp.chat.dto.EditMessageRequest;
+import com.team17.chatapp.chat.dto.ForwardMessageRequest;
 import com.team17.chatapp.chat.dto.MessageDto;
 import com.team17.chatapp.chat.dto.MessageUpdateEventDto;
 import com.team17.chatapp.chat.dto.PagedMessagesDto;
@@ -322,6 +323,26 @@ public class ConversationController {
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Gửi tin nhắn thành công", messageDto));
+    }
+
+    @PostMapping("/conversations/{id}/messages/{messageId}/forward")
+    public ResponseEntity<ApiResponse<List<MessageDto>>> forwardMessage(
+            @PathVariable("id") UUID conversationId,
+            @PathVariable("messageId") UUID messageId,
+            @Valid @RequestBody ForwardMessageRequest request,
+            Authentication authentication
+    ) {
+        User currentUser = getAuthenticatedUser(authentication);
+        List<MessageDto> forwarded = chatService.forwardMessage(conversationId, messageId, currentUser.getId(), request);
+
+        // Phát lại tới từng hội thoại đích để mọi thành viên thấy ngay lập tức
+        for (MessageDto messageDto : forwarded) {
+            messagingTemplate.convertAndSend("/topic/chat/" + messageDto.getConversationId(), messageDto);
+            notifyConversationParticipants(messageDto.getConversationId(), currentUser.getId(), messageDto);
+        }
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Đã chuyển tiếp tin nhắn", forwarded));
     }
 
     @PostMapping("/conversations/{id}/typing")

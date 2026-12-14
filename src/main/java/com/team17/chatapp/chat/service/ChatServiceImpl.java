@@ -9,6 +9,7 @@ import com.team17.chatapp.chat.dto.ConversationMediaDto;
 import com.team17.chatapp.chat.dto.ConversationMemberDto;
 import com.team17.chatapp.chat.dto.CreateGroupConversationRequest;
 import com.team17.chatapp.chat.dto.EditMessageRequest;
+import com.team17.chatapp.chat.dto.ForwardMessageRequest;
 import com.team17.chatapp.chat.dto.MessageDto;
 import com.team17.chatapp.chat.dto.MessageReactionDto;
 import com.team17.chatapp.chat.dto.MessageUpdateEventDto;
@@ -992,6 +993,8 @@ public class ChatServiceImpl implements ChatService {
                 .fileSize(request.getFileSize())
                 .important(request.isImportant())
                 .replyToId(validatedReplyToId)
+                .forwarded(request.isForwarded())
+                .forwardedFromMessageId(request.getForwardedFromMessageId())
                 .build();
 
         Message savedMessage = messageRepository.save(message);
@@ -1019,6 +1022,60 @@ public class ChatServiceImpl implements ChatService {
         log.info("Lưu tin nhắn mới trong hội thoại {}: sender={}, type={}", conversationId, senderId, type);
 
         return MessageDto.from(savedMessage, senderName, senderAvatar, null, replyPreview, List.of());
+    }
+
+    @Override
+    @Transactional
+    public List<MessageDto> forwardMessage(UUID sourceConversationId, UUID messageId, UUID requesterId, ForwardMessageRequest request) {
+        if (request == null || request.conversationIds() == null || request.conversationIds().isEmpty()) {
+            throw new AppException("Danh sách hội thoại nhận chuyển tiếp không được để trống", HttpStatus.BAD_REQUEST);
+        }
+        if (!conversationMemberRepository.existsByConversationIdAndUserId(sourceConversationId, requesterId)) {
+            throw new AppException("Bạn không phải thành viên của cuộc trò chuyện này", HttpStatus.FORBIDDEN);
+        }
+
+        Message source = messageRepository.findById(messageId)
+                .orElseThrow(() -> new AppException("Không tìm thấy tin nhắn cần chuyển tiếp", HttpStatus.NOT_FOUND));
+        if (!source.getConversationId().equals(sourceConversationId)) {
+            throw new AppException("Tin nhắn không thuộc cuộc trò chuyện này", HttpStatus.BAD_REQUEST);
+        }
+        if (source.isRecalledMessage()) {
+            throw new AppException("Không thể chuyển tiếp tin nhắn đã được thu hồi", HttpStatus.BAD_REQUEST);
+        }
+        if (source.getMessageType() == MessageType.SYSTEM
+                || (source.getContent() != null && (source.getContent().startsWith("GROUP_CALL_INVITE:")
+                        || source.getContent().startsWith("CALL_LOG|")))) {
+            throw new AppException("Không thể chuyển tiếp tin nhắn hệ thống", HttpStatus.BAD_REQUEST);
+        }
+
+        LinkedHashSet<UUID> targetConversationIds = request.conversationIds().stream()
+                .filter(id -> id != null)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (targetConversationIds.isEmpty()) {
+            throw new AppException("Danh sách hội thoại nhận chuyển tiếp không hợp lệ", HttpStatus.BAD_REQUEST);
+        }
+
+        List<MessageDto> results = new ArrayList<>();
+        for (UUID targetId : targetConversationIds) {
+            if (!conversationMemberRepository.existsByConversationIdAndUserId(targetId, requesterId)) {
+                throw new AppException("Bạn không phải thành viên của một trong các cuộc trò chuyện nhận chuyển tiếp", HttpStatus.FORBIDDEN);
+            }
+            SendMessageRequest forwardRequest = SendMessageRequest.builder()
+                    .content(source.getContent())
+                    .messageType(source.getMessageType())
+                    .fileUrl(source.getFileUrl())
+                    .fileName(source.getFileName())
+                    .fileSize(source.getFileSize())
+                    .important(false)
+                    .forwarded(true)
+                    .forwardedFromMessageId(source.getId())
+                    .build();
+            results.add(saveMessage(targetId, requesterId, forwardRequest));
+        }
+
+        log.info("Chuyển tiếp tin nhắn {} từ hội thoại {} tới {} hội thoại bởi {}",
+                messageId, sourceConversationId, results.size(), requesterId);
+        return results;
     }
 
     private void notifyMentionedMembers(Conversation conversation, Message savedMessage, User sender) {

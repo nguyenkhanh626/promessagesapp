@@ -56,6 +56,8 @@ export interface Message {
   recalledAt?: string
   replyToId?: string
   replyTo?: ReplyPreview
+  forwarded?: boolean
+  forwardedFromMessageId?: string
   reactions?: MessageReactionSummary[]
   createdAt: string
 }

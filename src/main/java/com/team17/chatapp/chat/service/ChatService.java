@@ -7,6 +7,7 @@ import com.team17.chatapp.chat.dto.ConversationMediaDto;
 import com.team17.chatapp.chat.dto.ConversationMemberDto;
 import com.team17.chatapp.chat.dto.CreateGroupConversationRequest;
 import com.team17.chatapp.chat.dto.EditMessageRequest;
+import com.team17.chatapp.chat.dto.ForwardMessageRequest;
 import com.team17.chatapp.chat.dto.MessageDto;
 import com.team17.chatapp.chat.dto.MessageUpdateEventDto;
 import com.team17.chatapp.chat.dto.PagedMessagesDto;
@@ -64,6 +65,8 @@ public interface ChatService {
     List<ConversationMediaDto> getConversationMedia(UUID conversationId, UUID currentUserId, MessageType filterType);
 
     MessageDto saveMessage(UUID conversationId, UUID senderId, SendMessageRequest request);
+
+    List<MessageDto> forwardMessage(UUID sourceConversationId, UUID messageId, UUID requesterId, ForwardMessageRequest request);
 
     List<UserDto> searchUsers(String query, UUID currentUserId);
 }

@@ -725,6 +725,21 @@ export const ChatPage: React.FC = () => {
     }
   }
 
+  // Chuyển tiếp tin nhắn tới một hoặc nhiều cuộc trò chuyện khác
+  const handleForwardMessage = async (message: Message, conversationIds: string[]) => {
+    if (!activeConversation) return
+    try {
+      const forwarded = await chatService.forwardMessage(activeConversation.id, message.id, conversationIds)
+      forwarded
+        .filter((dto) => dto.conversationId === activeConversation.id)
+        .forEach((dto) => handleIncomingMessage(dto))
+      showToast(`Đã chuyển tiếp tới ${conversationIds.length} cuộc trò chuyện`, 'success')
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Không thể chuyển tiếp tin nhắn.')
+      throw err
+    }
+  }
+
   // Thả / Gỡ cảm xúc Emoji
   const handleToggleReaction = async (messageId: string, emoji: string) => {
     if (!activeConversation) return
@@ -945,6 +960,7 @@ export const ChatPage: React.FC = () => {
 
       <ChatWindow
         conversation={activeConversation}
+        conversations={conversations}
         conversationMembers={groupMembers}
         messages={messages}
         pinnedMessages={pinnedMessages}
@@ -957,6 +973,7 @@ export const ChatPage: React.FC = () => {
         onRecallMessage={handleRecallMessage}
         onTogglePinMessage={handleTogglePinMessage}
         onToggleReaction={handleToggleReaction}
+        onForwardMessage={handleForwardMessage}
         onTypingChange={handleTypingChange}
         typingUsers={typingUsers}
         isSending={isSending}

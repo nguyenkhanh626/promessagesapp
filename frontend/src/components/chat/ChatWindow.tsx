@@ -5,6 +5,7 @@ import {
   Check,
   CheckCheck,
   ChevronUp,
+  CornerUpRight,
   Download,
   Eye,
   FileText,
@@ -48,6 +49,7 @@ import { STATUS_CONFIG } from './UserDirectoryModal'
 import { AiMessageContent } from './AiMessageContent'
 import { ChatSummaryModal } from './ChatSummaryModal'
 import { EmojiPickerPopover } from './EmojiPickerPopover'
+import { ForwardMessageModal } from './ForwardMessageModal'
 import { SmartReplyBar } from './SmartReplyBar'
 import { isPdfFile, type PreviewableFile } from './FilePreviewModal'
 
@@ -63,6 +65,7 @@ interface AiChatMessage {
 
 interface ChatWindowProps {
   conversation: Conversation | null
+  conversations?: Conversation[]
   conversationMembers?: ConversationMember[]
   messages: Message[]
   pinnedMessages?: Message[]
@@ -80,6 +83,7 @@ interface ChatWindowProps {
   onRecallMessage?: (messageId: string) => Promise<void>
   onTogglePinMessage?: (message: Message) => Promise<void>
   onToggleReaction?: (messageId: string, emoji: string) => Promise<void>
+  onForwardMessage?: (message: Message, conversationIds: string[]) => Promise<void>
   onTypingChange?: (typing: boolean) => void
   typingUsers?: TypingEvent[]
   isSending: boolean
@@ -95,6 +99,7 @@ interface ChatWindowProps {
 
 export const ChatWindow: React.FC<ChatWindowProps> = ({
   conversation,
+  conversations = [],
   conversationMembers = [],
   messages,
   pinnedMessages = [],
@@ -107,6 +112,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   onRecallMessage,
   onTogglePinMessage,
   onToggleReaction,
+  onForwardMessage,
   onTypingChange,
   typingUsers = [],
   isSending,
@@ -144,6 +150,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [activeRoomCount, setActiveRoomCount] = useState<number>(0)
   const [showComposerEmojiPicker, setShowComposerEmojiPicker] = useState(false)
   const [activeReactionPickerMessageId, setActiveReactionPickerMessageId] = useState<string | null>(null)
+  const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null)
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingText, setEditingText] = useState('')
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false)
@@ -1485,6 +1492,23 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                     >
                       <Reply size={13} />
                     </button>
+                    {onForwardMessage && !isRecalled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveReactionPickerMessageId(null)
+                          setForwardingMessage(msg)
+                        }}
+                        className={`h-6 w-6 rounded-full flex items-center justify-center transition-colors ${
+                          forwardingMessage?.id === msg.id
+                            ? 'bg-[#5B5FC7]/30 text-[#a5a9ff]'
+                            : 'text-gray-300 hover:text-white hover:bg-[#3a3a44]'
+                        }`}
+                        title="Chuyển tiếp tin nhắn"
+                      >
+                        <CornerUpRight size={13} />
+                      </button>
+                    )}
                     {onTogglePinMessage && (
                       <button
                         type="button"
@@ -1565,6 +1589,16 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                             : 'bg-[#262626] text-gray-100 rounded-bl-sm border border-[#383838]'
                     }`}
                   >
+                    {!isRecalled && msg.forwarded && (
+                      <p
+                        className={`text-[10px] font-semibold italic mb-1 flex items-center gap-1 ${
+                          isMe ? 'text-indigo-200' : 'text-[#9ba0ff]'
+                        }`}
+                      >
+                        <CornerUpRight size={10} />
+                        Tin nhắn chuyển tiếp
+                      </p>
+                    )}
                     {!isRecalled && (msg.important || msg.pinned) && (
                       <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
                         {msg.important && (
@@ -2248,6 +2282,15 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           conversationId={conversation.id}
           conversationName={conversation.name}
           onClose={() => setShowSummaryModal(false)}
+        />
+      )}
+
+      {forwardingMessage && onForwardMessage && (
+        <ForwardMessageModal
+          message={forwardingMessage}
+          conversations={conversations}
+          onClose={() => setForwardingMessage(null)}
+          onForward={(conversationIds) => onForwardMessage(forwardingMessage, conversationIds)}
         />
       )}
     </div>

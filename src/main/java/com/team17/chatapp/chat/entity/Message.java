@@ -64,6 +64,13 @@ public class Message extends BaseEntity {
     @Column(name = "reply_to_id")
     private UUID replyToId;
 
+    @Column(name = "is_forwarded", nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private boolean forwarded = false;
+
+    @Column(name = "forwarded_from_message_id")
+    private UUID forwardedFromMessageId;
+
     @Column(name = "is_edited")
     @Builder.Default
     private Boolean edited = false;

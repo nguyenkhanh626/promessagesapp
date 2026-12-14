@@ -40,6 +40,8 @@ public class MessageDto {
     private LocalDateTime recalledAt;
     private UUID replyToId;
     private ReplyPreviewDto replyTo;
+    private boolean forwarded;
+    private UUID forwardedFromMessageId;
     @Builder.Default
     private List<MessageReactionDto> reactions = List.of();
     private LocalDateTime createdAt;
@@ -88,6 +90,8 @@ public class MessageDto {
                 .recalledAt(message.getRecalledAt())
                 .replyToId(message.getReplyToId())
                 .replyTo(replyTo)
+                .forwarded(!isRecalled && message.isForwarded())
+                .forwardedFromMessageId(isRecalled ? null : message.getForwardedFromMessageId())
                 .reactions(isRecalled ? List.of() : (reactions != null ? reactions : List.of()))
                 .createdAt(message.getCreatedAt())
                 .build();

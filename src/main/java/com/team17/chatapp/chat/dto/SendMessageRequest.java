@@ -30,11 +30,20 @@ public class SendMessageRequest {
 
     private UUID replyToId;
 
+    @Builder.Default
+    private Boolean forwarded = false;
+
+    private UUID forwardedFromMessageId;
+
     public MessageType getMessageType() {
         return messageType != null ? messageType : MessageType.TEXT;
     }
 
     public boolean isImportant() {
         return Boolean.TRUE.equals(important);
+    }
+
+    public boolean isForwarded() {
+        return Boolean.TRUE.equals(forwarded);
     }
 }

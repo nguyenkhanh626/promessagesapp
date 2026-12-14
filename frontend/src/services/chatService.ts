@@ -151,6 +151,18 @@ export const chatService = {
     return response.data.data
   },
 
+  async forwardMessage(
+    sourceConversationId: string,
+    messageId: string,
+    conversationIds: string[]
+  ): Promise<Message[]> {
+    const response = await apiClient.post<ApiResponse<Message[]>>(
+      `/conversations/${sourceConversationId}/messages/${messageId}/forward`,
+      { conversationIds }
+    )
+    return response.data.data
+  },
+
   async editMessage(
     conversationId: string,
     messageId: string,
@@ -170,8 +182,7 @@ export const chatService = {
     return response.data.data
   },
 
-  async markConversationAsRead(conversationId: string): Promise<ReadReceiptEvent> {
-    const response = await apiClient.post<ApiResponse<ReadReceiptEvent>>(
+  async markConversationAsRead(conversationId: string): Promise<ReadReceiptEvent> {    const response = await apiClient.post<ApiResponse<ReadReceiptEvent>>(
       `/conversations/${conversationId}/read`
     )
     return response.data.data
