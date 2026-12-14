@@ -24,6 +24,7 @@ import {
   PhoneMissed,
   Pin,
   PinOff,
+  Plus,
   Reply,
   RotateCcw,
   Search,
@@ -179,6 +180,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
   const [mentionSelectedIndex, setMentionSelectedIndex] = useState(0)
   const [showMobileHeaderMenu, setShowMobileHeaderMenu] = useState(false)
   const mobileHeaderMenuRef = useRef<HTMLDivElement>(null)
+  const [showComposerActionsMenu, setShowComposerActionsMenu] = useState(false)
+  const composerActionsMenuRef = useRef<HTMLDivElement>(null)
 
   const messageListRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -316,6 +319,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
   useEffect(() => {
     setShowMobileHeaderMenu(false)
+    setShowComposerActionsMenu(false)
   }, [conversation?.id])
 
   useEffect(() => {
@@ -328,6 +332,17 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     document.addEventListener('mousedown', handleOutside)
     return () => document.removeEventListener('mousedown', handleOutside)
   }, [showMobileHeaderMenu])
+
+  useEffect(() => {
+    if (!showComposerActionsMenu) return
+    const handleOutside = (e: MouseEvent) => {
+      if (!composerActionsMenuRef.current?.contains(e.target as Node)) {
+        setShowComposerActionsMenu(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [showComposerActionsMenu])
 
   useEffect(() => () => aiRequestRef.current?.abort(), [])
 
@@ -2327,16 +2342,172 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               </div>
             </div>
           )}
+          {/* Nút thao tác bên trái kiểu Messenger */}
+          <div className="flex items-center gap-1 shrink-0">
+            <div className="relative" ref={composerActionsMenuRef}>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setShowComposerEmojiPicker(false)
+                  setShowComposerActionsMenu((prev) => !prev)
+                }}
+                className={`h-9 w-9 rounded-full flex items-center justify-center transition-colors ${
+                  showComposerActionsMenu || isImportant
+                    ? 'bg-[#5B5FC7] text-white'
+                    : 'text-[#8b8fe8] hover:bg-[#2c2c34] hover:text-white'
+                }`}
+                title="Thêm tùy chọn"
+                aria-label="Thêm tùy chọn"
+                aria-expanded={showComposerActionsMenu}
+              >
+                <Plus size={20} className={`transition-transform duration-150 ${showComposerActionsMenu ? 'rotate-45' : ''}`} />
+              </button>
+
+              {showComposerActionsMenu && (
+                <div className="absolute bottom-full left-0 mb-2 w-56 rounded-2xl border border-[#383838] bg-[#25242c] p-1.5 shadow-2xl z-50">
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setShowComposerActionsMenu(false)
+                      fileInputRef.current?.click()
+                    }}
+                    className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-gray-200 hover:bg-[#343449] transition-colors"
+                  >
+                    <Paperclip size={15} className="text-[#8b8fe8]" />
+                    <span>Đính kèm tệp tài liệu</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setShowComposerActionsMenu(false)
+                      imageInputRef.current?.click()
+                    }}
+                    className={`${inputText.trim() ? 'flex' : 'hidden'} sm:hidden w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-gray-200 hover:bg-[#343449] transition-colors`}
+                  >
+                    <ImageIcon size={15} className="text-[#8b8fe8]" />
+                    <span>Gửi hình ảnh</span>
+                  </button>
+
+                  {onSendVoice && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setShowComposerActionsMenu(false)
+                        setShowComposerEmojiPicker(false)
+                        setIsRecordingVoice(true)
+                      }}
+                      disabled={isSending || isAiSending}
+                      className={`${inputText.trim() ? 'flex' : 'hidden'} sm:hidden w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-gray-200 hover:bg-[#343449] transition-colors disabled:opacity-50`}
+                    >
+                      <Mic size={15} className="text-[#8b8fe8]" />
+                      <span>Ghi âm tin nhắn thoại</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setShowComposerActionsMenu(false)
+                      setInputText((current) =>
+                        current.startsWith('@AI-Assistant ') ? current : `@AI-Assistant ${current}`
+                      )
+                      focusMessageInput()
+                    }}
+                    disabled={isAiSending || isSending || !!selectedFile}
+                    className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#c5c6ff] hover:bg-[#343449] transition-colors disabled:opacity-50"
+                  >
+                    <Sparkles size={15} />
+                    <span>Hỏi AI (@AI-Assistant)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setIsImportant((prev) => !prev)
+                      setShowComposerActionsMenu(false)
+                      focusMessageInput()
+                    }}
+                    className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                      isImportant
+                        ? 'bg-rose-500/20 text-rose-300'
+                        : 'text-gray-200 hover:bg-[#343449]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <AlertCircle size={15} className={isImportant ? 'text-rose-400' : 'text-[#8b8fe8]'} />
+                      <span>Tin nhắn quan trọng</span>
+                    </span>
+                    {isImportant && <span className="text-[10px] font-bold">BẬT</span>}
+                  </button>
+
+                  {onCreatePoll && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setShowComposerActionsMenu(false)
+                        setShowComposerEmojiPicker(false)
+                        setShowPollModal(true)
+                      }}
+                      disabled={isSending || isAiSending}
+                      className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-gray-200 hover:bg-[#343449] transition-colors disabled:opacity-50"
+                    >
+                      <BarChart3 size={15} className="text-[#8b8fe8]" />
+                      <span>Tạo khảo sát</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => imageInputRef.current?.click()}
+              className={`${inputText.trim() ? 'hidden sm:flex' : 'flex'} h-9 w-9 rounded-full items-center justify-center text-[#8b8fe8] hover:bg-[#2c2c34] hover:text-white transition-colors`}
+              title="Gửi hình ảnh"
+              aria-label="Gửi hình ảnh"
+            >
+              <ImageIcon size={20} />
+            </button>
+
+            {onSendVoice && (
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setShowComposerEmojiPicker(false)
+                  setShowComposerActionsMenu(false)
+                  setIsRecordingVoice(true)
+                }}
+                disabled={isSending || isAiSending}
+                className={`${inputText.trim() ? 'hidden sm:flex' : 'flex'} h-9 w-9 rounded-full items-center justify-center text-[#8b8fe8] hover:bg-[#2c2c34] hover:text-white transition-colors disabled:opacity-50`}
+                title="Ghi âm tin nhắn thoại"
+                aria-label="Ghi âm tin nhắn thoại"
+              >
+                <Mic size={20} />
+              </button>
+            )}
+          </div>
+
+          {/* Ô nhập tin nhắn dạng viên thuốc gọn gàng */}
           <div
-            className={`relative flex-1 min-w-0 flex items-center bg-[#181818] border rounded-xl px-2.5 sm:px-4 py-2 transition-colors ${
+            className={`relative flex-1 min-w-0 min-h-[40px] flex items-center bg-[#181818] border rounded-full pl-3.5 pr-1.5 py-1 transition-colors ${
               isImportant
                 ? 'border-rose-500 ring-1 ring-rose-500/40'
                 : 'border-[#383838] focus-within:border-[#5B5FC7]'
             }`}
           >
             {isImportant && (
-              <span className="mr-2 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-[10px] font-bold text-rose-300 shrink-0">
-                QUAN TRỌNG
+              <span className="mr-2 px-1.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-[10px] font-bold text-rose-300 shrink-0">
+                !
               </span>
             )}
             <input
@@ -2347,113 +2518,29 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
               autoFocus
-              placeholder={
-                selectedFile
-                  ? 'Thêm chú thích cho tệp đính kèm (Enter để gửi)...'
-                  : 'Nhập tin nhắn hoặc @AI-Assistant...'
-              }
+              placeholder={selectedFile ? 'Thêm chú thích...' : 'Tin nhắn'}
               className="flex-1 min-w-0 bg-transparent text-base sm:text-sm text-white placeholder-gray-500 focus:outline-none"
             />
-            <div className="flex items-center gap-1.5 text-gray-400 shrink-0 ml-2">
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setIsImportant((prev) => !prev)
-                  focusMessageInput()
-                }}
-                className={`p-1 rounded transition-colors ${
-                  isImportant
-                    ? 'bg-rose-500/25 text-rose-300 hover:bg-rose-500/35'
-                    : 'hover:text-white'
-                }`}
-                title={isImportant ? 'Bỏ đánh dấu tin nhắn quan trọng' : 'Đánh dấu tin nhắn quan trọng (!)'}
-              >
-                <AlertCircle size={17} />
-              </button>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setInputText((current) =>
-                    current.startsWith('@AI-Assistant ') ? current : `@AI-Assistant ${current}`
-                  )
-                  focusMessageInput()
-                }}
-                disabled={isAiSending || isSending || !!selectedFile}
-                className="inline-flex items-center gap-1 rounded-md bg-[var(--teams-brand)]/15 px-2 py-1 text-[11px] font-semibold text-[var(--teams-brand)] dark:text-[#b8baff] hover:bg-[var(--teams-brand)]/25 disabled:opacity-50 transition-colors"
-                title="Hỏi AI về cuộc trò chuyện"
-              >
-                <Sparkles size={14} />
-                <span>Hỏi AI</span>
-              </button>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => imageInputRef.current?.click()}
-                className="hover:text-white p-1 rounded transition-colors"
-                title="Gửi hình ảnh"
-              >
-                <ImageIcon size={18} />
-              </button>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => fileInputRef.current?.click()}
-                className="hover:text-white p-1 rounded transition-colors"
-                title="Đính kèm tệp tài liệu"
-              >
-                <Paperclip size={18} />
-              </button>
-              {onSendVoice && (
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setShowComposerEmojiPicker(false)
-                    setIsRecordingVoice(true)
-                  }}
-                  disabled={isSending || isAiSending}
-                  className="hover:text-white p-1 rounded transition-colors disabled:opacity-50"
-                  title="Ghi âm tin nhắn thoại"
-                >
-                  <Mic size={18} />
-                </button>
-              )}
-              {onCreatePoll && (
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setShowComposerEmojiPicker(false)
-                    setShowPollModal(true)
-                  }}
-                  disabled={isSending || isAiSending}
-                  className="hover:text-white p-1 rounded transition-colors disabled:opacity-50"
-                  title="Tạo khảo sát"
-                >
-                  <BarChart3 size={18} />
-                </button>
-              )}
-              <button
-                type="button"
-                data-emoji-toggle="true"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setActiveReactionPickerMessageId(null)
-                  setShowComposerEmojiPicker((prev) => !prev)
-                  focusMessageInput()
-                }}
-                className={`p-1 rounded transition-colors ${
-                  showComposerEmojiPicker
-                    ? 'bg-[#5B5FC7]/25 text-[#a5a9ff]'
-                    : 'hover:text-white'
-                }`}
-                title="Chèn biểu tượng cảm xúc"
-              >
-                <Smile size={18} />
-              </button>
-            </div>
+            <button
+              type="button"
+              data-emoji-toggle="true"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setActiveReactionPickerMessageId(null)
+                setShowComposerActionsMenu(false)
+                setShowComposerEmojiPicker((prev) => !prev)
+                focusMessageInput()
+              }}
+              className={`ml-1 h-8 w-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                showComposerEmojiPicker
+                  ? 'bg-[#5B5FC7]/25 text-[#a5a9ff]'
+                  : 'text-[#8b8fe8] hover:bg-[#2c2c34] hover:text-white'
+              }`}
+              title="Chèn biểu tượng cảm xúc"
+              aria-label="Chèn biểu tượng cảm xúc"
+            >
+              <Smile size={20} />
+            </button>
 
             {showComposerEmojiPicker && (
               <EmojiPickerPopover
@@ -2471,8 +2558,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             type="submit"
             onMouseDown={(e) => e.preventDefault()}
             disabled={(!inputText.trim() && !selectedFile) || isSending || isAiSending}
-            className="h-10 w-10 rounded-xl bg-[#5B5FC7] hover:bg-[#4f52b2] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-md active:scale-95 shrink-0"
+            className="h-10 w-10 rounded-full bg-[#5B5FC7] hover:bg-[#4f52b2] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center text-white transition-all shadow-md active:scale-95 shrink-0"
             title="Gửi tin nhắn (Enter)"
+            aria-label="Gửi tin nhắn"
           >
             {isSending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
           </button>
