@@ -294,9 +294,9 @@ public class SignalingController {
 
         sessionRegistry.joinRoom(roomId, userId);
 
+        String groupName = resolveGroupName(roomId);
+        CallType groupCallType = message.getCallType() != null ? message.getCallType() : CallType.VIDEO;
         if (callService != null) {
-            String groupName = resolveGroupName(roomId);
-            CallType groupCallType = message.getCallType() != null ? message.getCallType() : CallType.VIDEO;
             callService.recordGroupCallJoin(roomId, userId, groupName, groupCallType);
         }
 
@@ -341,6 +341,39 @@ public class SignalingController {
                 .build();
 
         messagingTemplate.convertAndSend("/topic/call/room/" + roomId, userJoinedBroadcast);
+
+        // Nếu là người đầu tiên mở cuộc gọi nhóm, gửi thông báo cuộc gọi đến tới các thành viên khác
+        if (existingMemberIds.isEmpty() && conversationMemberRepository != null) {
+            try {
+                UUID roomUuid = UUID.fromString(roomId);
+                for (var member : conversationMemberRepository.findByConversationId(roomUuid)) {
+                    if (member.getUserId() == null) continue;
+                    String memberId = member.getUserId().toString();
+                    if (memberId.equals(userId)) continue;
+                    if (callService != null && callService.isUserInCall(memberId)) continue;
+
+                    Map<String, Object> invitePayload = new HashMap<>();
+                    invitePayload.put("isGroup", true);
+                    invitePayload.put("groupName", groupName);
+                    invitePayload.put("avatarUrl", joinedProfile.getOrDefault("avatarUrl", ""));
+
+                    SignalMessage groupInviteMsg = SignalMessage.builder()
+                            .type(SignalType.CALL_INVITE)
+                            .senderId(userId)
+                            .senderName(joinedProfile.get("displayName"))
+                            .receiverId(memberId)
+                            .roomId(roomId)
+                            .callType(groupCallType)
+                            .payload(invitePayload)
+                            .timestamp(Instant.now())
+                            .build();
+
+                    sendSignalToUser(memberId, groupInviteMsg);
+                }
+            } catch (IllegalArgumentException ignored) {
+                // roomId không phải UUID hợp lệ
+            }
+        }
     }
 
     /**
@@ -377,6 +410,31 @@ public class SignalingController {
                 .build();
 
         messagingTemplate.convertAndSend("/topic/call/room/" + roomId, userLeftBroadcast);
+
+        // Nếu phòng họp nhóm trống hoàn toàn, tự động tắt chuông thông báo ở các thành viên chưa bắt máy
+        if (roomEmpty && conversationMemberRepository != null) {
+            try {
+                UUID roomUuid = UUID.fromString(roomId);
+                for (var member : conversationMemberRepository.findByConversationId(roomUuid)) {
+                    if (member.getUserId() == null) continue;
+                    String memberId = member.getUserId().toString();
+                    if (memberId.equals(userId)) continue;
+
+                    SignalMessage cancelMsg = SignalMessage.builder()
+                            .type(SignalType.CALL_CANCEL)
+                            .senderId(userId)
+                            .receiverId(memberId)
+                            .roomId(roomId)
+                            .payload(Map.of("isGroup", true))
+                            .timestamp(Instant.now())
+                            .build();
+
+                    sendSignalToUser(memberId, cancelMsg);
+                }
+            } catch (IllegalArgumentException ignored) {
+                // roomId không phải UUID hợp lệ
+            }
+        }
 
         if (roomEmpty && groupCallLifecycleService != null) {
             groupCallLifecycleService.notifyGroupCallEnded(roomId, userId);

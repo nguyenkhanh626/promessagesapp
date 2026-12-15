@@ -288,8 +288,13 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       switch (msg.type) {
         case 'CALL_INVITE': {
-          // Nếu đang bận gọi, tự động từ chối bằng CALL_BUSY
+          const isGroupInvite = Boolean(msg.payload?.isGroup)
+
+          // Nếu đang bận gọi, tự động từ chối bằng CALL_BUSY (chỉ áp dụng cho gọi 1-1)
           if (activeCallStatus !== 'IDLE') {
+            if (isGroupInvite) {
+              return
+            }
             signalingService.sendSignal({
               type: 'CALL_BUSY',
               senderId: activeUser?.id || 'me',
@@ -300,6 +305,13 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return
           }
 
+          if (timeoutTimerRef.current) {
+            clearTimeout(timeoutTimerRef.current)
+            timeoutTimerRef.current = null
+          }
+
+          callModeRef.current = isGroupInvite ? 'GROUP' : 'DIRECT'
+          setCallMode(isGroupInvite ? 'GROUP' : 'DIRECT')
           setCurrentRoomId(msg.roomId || null)
           setCurrentCallType(msg.callType || 'AUDIO')
           setCaller({
@@ -307,9 +319,23 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             displayName: msg.senderName || 'Người dùng',
             avatarUrl: msg.payload?.avatarUrl,
             email: msg.payload?.email,
+            isGroup: isGroupInvite,
+            groupName: msg.payload?.groupName,
           })
           setCallStatus('INCOMING_RINGING')
           callSounds.playIncomingRingtone()
+
+          if (isGroupInvite) {
+            const invitedRoomId = msg.roomId
+            timeoutTimerRef.current = setTimeout(() => {
+              if (
+                stateRef.current.callStatus === 'INCOMING_RINGING' &&
+                stateRef.current.currentRoomId === invitedRoomId
+              ) {
+                cleanupCallState()
+              }
+            }, 35000)
+          }
           break
         }
 
@@ -628,6 +654,13 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         case 'CALL_CANCEL': {
+          if (msg.payload?.isGroup) {
+            if (activeCallStatus === 'INCOMING_RINGING' && activeRoomId === msg.roomId) {
+              callSounds.stopAll()
+              cleanupCallState()
+            }
+            break
+          }
           callSounds.stopAll()
           cleanupCallState()
           break
@@ -748,8 +781,13 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     groupName: string,
     type: 'AUDIO' | 'VIDEO' = 'VIDEO'
   ) => {
-    if (callStatus !== 'IDLE') return
+    if (callStatus !== 'IDLE' && callStatus !== 'INCOMING_RINGING') return
 
+    callSounds.stopAll()
+    if (timeoutTimerRef.current) {
+      clearTimeout(timeoutTimerRef.current)
+      timeoutTimerRef.current = null
+    }
     setErrorMessage(null)
     const stream = type === 'VIDEO' ? await getVideoStream() : await getAudioStream()
     if (!stream) return
@@ -763,11 +801,12 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCallMode('GROUP')
     setCurrentRoomId(roomId)
     setCurrentCallType(type)
+    setCaller(null)
     setTargetUser({ id: roomId, displayName: groupName })
     setParticipants([])
     setCallStatus('CONNECTING')
 
-    signalingService.joinRoom(roomId, user?.id || 'me', user?.displayName || 'Người dùng')
+    signalingService.joinRoom(roomId, user?.id || 'me', user?.displayName || 'Người dùng', type)
   }
 
   // Khởi tạo cuộc gọi đi (Outgoing Call)
@@ -838,7 +877,17 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const acceptCall = async () => {
     if (!caller || !currentRoomId) return
 
+    if (timeoutTimerRef.current) {
+      clearTimeout(timeoutTimerRef.current)
+      timeoutTimerRef.current = null
+    }
     callSounds.stopAll()
+
+    if (caller.isGroup) {
+      await joinGroupCall(currentRoomId, caller.groupName || caller.displayName, currentCallType)
+      return
+    }
+
     const stream = currentCallType === 'VIDEO' ? await getVideoStream() : await getAudioStream()
     if (!stream) {
       rejectCall()
@@ -886,6 +935,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Từ chối cuộc gọi đến (Reject Call)
   const rejectCall = () => {
+    if (caller?.isGroup) {
+      cleanupCallState()
+      return
+    }
     if (caller && currentRoomId) {
       signalingService.sendSignal({
         type: 'CALL_REJECT',

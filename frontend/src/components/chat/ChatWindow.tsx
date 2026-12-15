@@ -2260,7 +2260,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
       )}
 
       {/* Thanh soạn thảo tin nhắn */}
-      <div className="p-4 bg-[#201f1f] border-t border-[#383838]">
+      <div className="px-3 py-2.5 sm:px-4 bg-[#201f1f] border-t border-[#383838]">
         {/* Input file ẩn */}
         <input
           ref={imageInputRef}
@@ -2282,6 +2282,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
           error={smartReplyError}
           onRequest={handleRequestSmartReplies}
           onSelect={handleSelectSmartReply}
+          onDismiss={() => {
+            setSmartReplies([])
+            setSmartReplyError(null)
+          }}
         />
 
         <form onSubmit={handleSend} className="relative flex items-center gap-2">
@@ -2521,6 +2525,21 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
               placeholder={selectedFile ? 'Thêm chú thích...' : 'Tin nhắn'}
               className="flex-1 min-w-0 bg-transparent text-base sm:text-sm text-white placeholder-gray-500 focus:outline-none"
             />
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleRequestSmartReplies}
+              disabled={isLoadingSmartReplies}
+              className={`ml-1 h-8 w-8 rounded-full flex items-center justify-center shrink-0 transition-colors disabled:opacity-50 ${
+                smartReplies.length > 0
+                  ? 'bg-[#5B5FC7]/25 text-[#a5a9ff]'
+                  : 'text-[#8b8fe8] hover:bg-[#2c2c34] hover:text-white'
+              }`}
+              title="Gợi ý trả lời bằng AI"
+              aria-label="Gợi ý trả lời bằng AI"
+            >
+              {isLoadingSmartReplies ? <Loader2 size={17} className="animate-spin" /> : <Sparkles size={17} />}
+            </button>
             <button
               type="button"
               data-emoji-toggle="true"

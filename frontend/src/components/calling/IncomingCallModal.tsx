@@ -28,17 +28,27 @@ export const IncomingCallModal: React.FC = () => {
         </div>
 
         {/* Thông tin người gọi */}
-        <h3 className="text-xl font-bold text-white tracking-wide">{caller.displayName}</h3>
+        <h3 className="text-xl font-bold text-white tracking-wide">
+          {caller.isGroup ? caller.groupName || 'Cuộc gọi nhóm' : caller.displayName}
+        </h3>
         <p className="mt-1 text-sm text-[#7f85f5] font-medium flex items-center justify-center gap-1.5">
           {callType === 'VIDEO' ? (
             <>
               <Video size={16} className="text-purple-400 animate-pulse" />
-              <span>Cuộc gọi Video Teams đến...</span>
+              <span>
+                {caller.isGroup
+                  ? `${caller.displayName} đang gọi video nhóm...`
+                  : 'Cuộc gọi Video Teams đến...'}
+              </span>
             </>
           ) : (
             <>
               <span className="inline-block h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Cuộc gọi thoại Teams đến...</span>
+              <span>
+                {caller.isGroup
+                  ? `${caller.displayName} đang gọi thoại nhóm...`
+                  : 'Cuộc gọi thoại Teams đến...'}
+              </span>
             </>
           )}
         </p>
@@ -50,11 +60,11 @@ export const IncomingCallModal: React.FC = () => {
               type="button"
               onClick={rejectCall}
               className="flex h-14 w-14 items-center justify-center rounded-full bg-rose-600 hover:bg-rose-500 text-white shadow-lg transition-all active:scale-90"
-              title="Từ chối cuộc gọi"
+              title={caller.isGroup ? 'Bỏ qua cuộc gọi nhóm' : 'Từ chối cuộc gọi'}
             >
               <PhoneOff size={24} />
             </button>
-            <span className="text-xs text-gray-400">Từ chối</span>
+            <span className="text-xs text-gray-400">{caller.isGroup ? 'Bỏ qua' : 'Từ chối'}</span>
           </div>
 
           <div className="flex flex-col items-center gap-1.5">
@@ -62,11 +72,11 @@ export const IncomingCallModal: React.FC = () => {
               type="button"
               onClick={acceptCall}
               className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg transition-all active:scale-90 animate-bounce"
-              title="Chấp nhận cuộc gọi"
+              title={caller.isGroup ? 'Tham gia cuộc gọi nhóm' : 'Chấp nhận cuộc gọi'}
             >
               <Phone size={24} />
             </button>
-            <span className="text-xs text-gray-400">Trả lời</span>
+            <span className="text-xs text-gray-400">{caller.isGroup ? 'Tham gia' : 'Trả lời'}</span>
           </div>
         </div>
       </div>

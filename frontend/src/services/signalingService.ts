@@ -132,13 +132,19 @@ class SignalingService {
     }
   }
 
-  public joinRoom(roomId: string, senderId: string, senderName?: string) {
+  public joinRoom(
+    roomId: string,
+    senderId: string,
+    senderName?: string,
+    callType: 'AUDIO' | 'VIDEO' = 'VIDEO'
+  ) {
     this.subscribeToRoom(roomId)
     this.sendToDestination('/app/call/join', {
       type: 'JOIN_ROOM',
       senderId,
       senderName,
       roomId,
+      callType,
     })
   }
 

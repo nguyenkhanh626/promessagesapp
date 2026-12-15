@@ -103,6 +103,8 @@ export interface CallUserInfo {
   displayName: string
   avatarUrl?: string
   email?: string
+  isGroup?: boolean
+  groupName?: string
 }
 
 /**
