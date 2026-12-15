@@ -22,6 +22,7 @@ interface WhiteboardCanvasProps {
   authorId: string
   authorName: string
   onCanvasReady: (canvas: HTMLCanvasElement | null) => void
+  showGrid?: boolean
 }
 
 interface TextDraft {
@@ -193,6 +194,7 @@ function constrainShape(start: WhiteboardPoint, end: WhiteboardPoint): Whiteboar
 export function WhiteboardCanvas({
   color, fillColor, strokeWidth, fontSize, tool, shapes, cursors,
   onLocalEvent, onPreviewShape, onCursorMove, authorId, authorName, onCanvasReady,
+  showGrid = true,
 }: WhiteboardCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const staticCanvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -591,8 +593,19 @@ export function WhiteboardCanvas({
 
   const resetView = () => setViewport({ x: 0, y: 0, scale: 1 })
 
+  const worldStep = 24 * viewport.scale < 10 ? 48 : 24
+  const gridStep = worldStep * viewport.scale
+  const dotRadius = Math.max(0.85, Math.min(2, 1.15 * Math.sqrt(viewport.scale)))
+  const gridStyle = showGrid
+    ? {
+        backgroundImage: `radial-gradient(circle, rgba(156, 163, 175, 0.55) ${dotRadius}px, transparent ${dotRadius}px)`,
+        backgroundSize: `${gridStep}px ${gridStep}px`,
+        backgroundPosition: `${viewport.x}px ${viewport.y}px`,
+      }
+    : undefined
+
   return (
-    <div className="relative h-full w-full overflow-hidden" data-whiteboard-viewport>
+    <div className="relative h-full w-full overflow-hidden" style={gridStyle} data-whiteboard-viewport>
       <canvas
         ref={canvasRef}
         aria-label="Bảng vẽ cộng tác"

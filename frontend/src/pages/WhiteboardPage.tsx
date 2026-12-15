@@ -537,7 +537,7 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
         </p>
       )}
 
-      <div className={`relative min-h-0 flex-1 overflow-hidden touch-none ${showGrid ? 'bg-[radial-gradient(#d1d1d1_1px,transparent_1px)] [background-size:20px_20px]' : ''}`}>
+      <div className="relative min-h-0 flex-1 overflow-hidden touch-none">
         {session && user ? (
           <WhiteboardCanvas
             color={selectedColor}
@@ -553,6 +553,7 @@ function WhiteboardStudio({ embeddedConversationId }: { embeddedConversationId?:
             authorName={user.displayName}
             onCanvasReady={setCanvasElement}
             fillColor={selectedFill}
+            showGrid={showGrid}
           />
         ) : (
           <div className="grid h-full min-h-[360px] place-items-center px-6 text-center text-sm text-[#616161]">
