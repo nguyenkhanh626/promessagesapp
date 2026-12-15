@@ -236,6 +236,36 @@ class WhiteboardServiceTest {
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
     }
 
+    @Test
+    void erasesTextShapeWhenPointHitsTextBody() throws Exception {
+        WhiteboardData textShape = new WhiteboardData(
+                UUID.randomUUID(), WhiteboardShapeType.TEXT,
+                List.of(new WhiteboardData.Point(100, 100)), "#5B5FC7", 4,
+                userId, "Member", "tuất", 24, "transparent");
+        WhiteboardSession session = WhiteboardSession.builder()
+                .conversationId(conversationId)
+                .title("Sprint room")
+                .canvasDataJson(new ObjectMapper().writeValueAsString(List.of(textShape)))
+                .build();
+        session.setId(sessionId);
+        when(sessionRepository.findWithLockById(sessionId)).thenReturn(Optional.of(session));
+        when(memberRepository.existsByConversationIdAndUserId(conversationId, userId)).thenReturn(true);
+        when(sessionRepository.save(any(WhiteboardSession.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Point hits the body of the text (x=140, y=118), away from the top-left origin (100, 100)
+        WhiteboardEvent eraseEvent = new WhiteboardEvent(
+                WhiteboardEvent.Action.ERASE,
+                null,
+                null,
+                null,
+                new WhiteboardData.Point(140, 118),
+                12.0);
+
+        whiteboardService.applyEvent(sessionId, userId, eraseEvent);
+
+        assertEquals("[]", session.getCanvasDataJson());
+    }
+
     private List<WhiteboardData> deserialize(String json) {
         try {
             return new ObjectMapper().readValue(json, new tools.jackson.core.type.TypeReference<>() {});

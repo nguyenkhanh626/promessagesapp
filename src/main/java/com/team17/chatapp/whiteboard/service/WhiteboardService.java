@@ -171,6 +171,20 @@ public class WhiteboardService {
 
     private boolean intersects(WhiteboardData shape, WhiteboardData.Point point, double radius) {
         if (shape.points().isEmpty()) return false;
+        if (shape.type() == WhiteboardShapeType.TEXT && shape.text() != null && !shape.text().isEmpty()) {
+            double fontSize = shape.fontSize() > 0 ? shape.fontSize() : 20.0;
+            String[] lines = shape.text().split("\n", -1);
+            double maxLineWidth = 0.0;
+            for (String line : lines) {
+                maxLineWidth = Math.max(maxLineWidth, line.length() * fontSize * 0.65);
+            }
+            WhiteboardData.Point origin = shape.points().get(0);
+            double left = origin.x() - radius;
+            double right = origin.x() + maxLineWidth + radius;
+            double top = origin.y() - radius;
+            double bottom = origin.y() + lines.length * fontSize * 1.25 + radius;
+            return point.x() >= left && point.x() <= right && point.y() >= top && point.y() <= bottom;
+        }
         double left = shape.points().stream().mapToDouble(item -> item.x()).min().orElse(point.x()) - radius;
         double right = shape.points().stream().mapToDouble(item -> item.x()).max().orElse(point.x()) + radius;
         double top = shape.points().stream().mapToDouble(item -> item.y()).min().orElse(point.y()) - radius;
