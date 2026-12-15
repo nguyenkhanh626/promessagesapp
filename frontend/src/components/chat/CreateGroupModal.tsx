@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Check, Search, Users, X } from 'lucide-react'
 import type { User } from '../../types/auth'
 
@@ -24,6 +24,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
   const [selectedUsers, setSelectedUsers] = useState<User[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const isSubmittingRef = useRef(false)
 
   useEffect(() => {
     if (isOpen) {
@@ -31,6 +32,8 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
       setSearchQuery('')
       setSelectedUsers([])
       setError(null)
+      setIsSubmitting(false)
+      isSubmittingRef.current = false
       onSearchUsers('')
     }
   }, [isOpen])
@@ -55,6 +58,8 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSubmittingRef.current || isSubmitting) return
+
     if (!groupName.trim()) {
       setError('Vui lòng nhập tên nhóm trò chuyện')
       return
@@ -64,6 +69,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
       return
     }
 
+    isSubmittingRef.current = true
     setError(null)
     setIsSubmitting(true)
     try {
@@ -75,6 +81,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Không thể tạo nhóm. Vui lòng thử lại.')
     } finally {
+      isSubmittingRef.current = false
       setIsSubmitting(false)
     }
   }

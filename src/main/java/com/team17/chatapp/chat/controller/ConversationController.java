@@ -479,18 +479,28 @@ public class ConversationController {
             return;
         }
         for (ConversationMemberDto member : conversation.getMembers()) {
+            ConversationDto payload = conversation;
+            if (conversation.getId() != null && member.getUserId() != null) {
+                try {
+                    ConversationDto personalized = chatService.getConversationById(conversation.getId(), member.getUserId());
+                    if (personalized != null) {
+                        payload = personalized;
+                    }
+                } catch (Exception ignored) {
+                    payload = conversation;
+                }
+            }
             if (member.getEmail() != null && !member.getEmail().isBlank()) {
                 messagingTemplate.convertAndSendToUser(
                         member.getEmail(),
                         "/queue/conversations",
-                        conversation
+                        payload
                 );
-            }
-            if (member.getUserId() != null) {
+            } else if (member.getUserId() != null) {
                 messagingTemplate.convertAndSendToUser(
                         member.getUserId().toString(),
                         "/queue/conversations",
-                        conversation
+                        payload
                 );
             }
         }

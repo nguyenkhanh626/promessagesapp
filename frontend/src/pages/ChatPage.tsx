@@ -511,20 +511,27 @@ export const ChatPage: React.FC = () => {
     [currentUser?.id, syncMyStatusLocal]
   )
 
+  // Hợp nhất hội thoại theo id để tránh hiển thị trùng lặp khi HTTP response và WebSocket event về cùng lúc
+  const upsertConversation = useCallback((list: Conversation[], incoming: Conversation): Conversation[] => {
+    const byId = new Map<string, Conversation>()
+    for (const item of list) {
+      if (item?.id) {
+        byId.set(item.id, item)
+      }
+    }
+    if (incoming?.id) {
+      byId.set(incoming.id, incoming)
+    }
+    return Array.from(byId.values()).sort((a, b) => {
+      const timeA = new Date(a.lastMessageAt || 0).getTime()
+      const timeB = new Date(b.lastMessageAt || 0).getTime()
+      return timeB - timeA
+    })
+  }, [])
+
   // 6. Xử lý khi được mời vào nhóm mới hoặc thông tin nhóm cập nhật theo thời gian thực
   const handleConversationUpdate = useCallback((updatedConv: Conversation) => {
-    setConversations((prev) => {
-      const exists = prev.some((c) => c.id === updatedConv.id)
-      const next = exists
-        ? prev.map((c) => (c.id === updatedConv.id ? updatedConv : c))
-        : [updatedConv, ...prev]
-
-      return next.sort((a, b) => {
-        const timeA = new Date(a.lastMessageAt || 0).getTime()
-        const timeB = new Date(b.lastMessageAt || 0).getTime()
-        return timeB - timeA
-      })
-    })
+    setConversations((prev) => upsertConversation(prev, updatedConv))
 
     if (updatedConv.id === activeConversationIdRef.current) {
       setActiveConversation(updatedConv)
@@ -550,7 +557,7 @@ export const ChatPage: React.FC = () => {
         }
       }
     }
-  }, [])
+  }, [upsertConversation])
 
   // 7. Xử lý sự kiện Ghim / Bỏ ghim tin nhắn thời gian thực
   const handlePinEvent = useCallback((event: PinMessageEvent) => {
@@ -885,13 +892,7 @@ export const ChatPage: React.FC = () => {
     try {
       const conversation = await chatService.getOrCreateDirectConversation(targetUser.id)
       setActiveConversation(conversation)
-      setConversations((prev) => {
-        const exists = prev.find((c) => c.id === conversation.id)
-        if (!exists) {
-          return [conversation, ...prev]
-        }
-        return prev
-      })
+      setConversations((prev) => upsertConversation(prev, conversation))
     } catch (err: any) {
       console.error('Lỗi bắt đầu chat 1-1:', err)
       showToast(
@@ -903,7 +904,7 @@ export const ChatPage: React.FC = () => {
 
   const handleCreateGroup = async (name: string, memberIds: string[]) => {
     const newGroup = await chatService.createGroupConversation({ name, memberIds })
-    setConversations((prev) => [newGroup, ...prev])
+    setConversations((prev) => upsertConversation(prev, newGroup))
     setActiveConversation(newGroup)
     if (newGroup.members) {
       setGroupMembers(newGroup.members)

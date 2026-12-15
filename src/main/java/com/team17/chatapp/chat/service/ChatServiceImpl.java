@@ -207,6 +207,45 @@ public class ChatServiceImpl implements ChatService {
                 .orElseThrow(() -> new AppException("Không tìm thấy người tạo nhóm", HttpStatus.NOT_FOUND));
 
         String groupName = request.getName().trim();
+
+        // Chuẩn bị danh sách thành viên được mời (loại bỏ trùng lặp & chính người tạo)
+        Set<UUID> uniqueMemberIds = new LinkedHashSet<>();
+        if (request.getMemberIds() != null) {
+            uniqueMemberIds.addAll(request.getMemberIds());
+        }
+        uniqueMemberIds.remove(creatorId);
+
+        // Chống tạo trùng nhóm khi người dùng bấm đúp / mạng chậm gửi lặp request trong vòng 15 giây
+        Set<UUID> expectedMemberIds = new LinkedHashSet<>();
+        expectedMemberIds.add(creatorId);
+        expectedMemberIds.addAll(uniqueMemberIds);
+        LocalDateTime dedupCutoff = LocalDateTime.now().minusSeconds(15);
+        List<Conversation> recentConversations = conversationRepository.findConversationsByUserId(creatorId);
+        if (recentConversations != null) {
+            for (Conversation existing : recentConversations) {
+                if (existing == null || existing.getType() != ConversationType.GROUP) continue;
+                if (existing.getName() == null || !existing.getName().trim().equalsIgnoreCase(groupName)) continue;
+                LocalDateTime existingTime = existing.getCreatedAt() != null
+                        ? existing.getCreatedAt()
+                        : existing.getLastMessageAt();
+                if (existingTime == null || existingTime.isBefore(dedupCutoff)) continue;
+
+                List<ConversationMember> existingMembers = conversationMemberRepository.findByConversationId(existing.getId());
+                if (existingMembers == null || existingMembers.size() != expectedMemberIds.size()) continue;
+
+                boolean creatorIsAdmin = existingMembers.stream()
+                        .anyMatch(m -> creatorId.equals(m.getUserId()) && m.getRole() == MemberRole.ADMIN);
+                Set<UUID> existingUserIds = existingMembers.stream()
+                        .map(ConversationMember::getUserId)
+                        .collect(Collectors.toSet());
+                if (creatorIsAdmin && existingUserIds.equals(expectedMemberIds)) {
+                    log.warn("Phát hiện yêu cầu tạo trùng nhóm '{}' trong vòng 15 giây bởi {} -> trả về nhóm đã tạo {}",
+                            groupName, creatorId, existing.getId());
+                    return ConversationDto.from(existing, null, existingMembers.size(), MemberRole.ADMIN, buildMemberDtos(existingMembers));
+                }
+            }
+        }
+
         String avatarUrl = request.getAvatarUrl();
         if (avatarUrl == null || avatarUrl.isBlank()) {
             avatarUrl = "https://ui-avatars.com/api/?name=" +
@@ -239,12 +278,6 @@ public class ChatServiceImpl implements ChatService {
         savedMembers.add(conversationMemberRepository.save(adminMember));
 
         // Thêm các thành viên được mời
-        Set<UUID> uniqueMemberIds = new LinkedHashSet<>();
-        if (request.getMemberIds() != null) {
-            uniqueMemberIds.addAll(request.getMemberIds());
-        }
-        uniqueMemberIds.remove(creatorId);
-
         for (UUID memberId : uniqueMemberIds) {
             if (friendshipService != null && !friendshipService.areFriends(creatorId, memberId)) {
                 throw new AppException("Chỉ có thể mời bạn bè đã kết nối vào nhóm trò chuyện", HttpStatus.FORBIDDEN);

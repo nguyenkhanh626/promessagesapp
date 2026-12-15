@@ -225,6 +225,46 @@ class ChatServiceTest {
     }
 
     @Test
+    @DisplayName("Chống tạo trùng nhóm khi gửi lặp cùng tên và thành viên trong vòng 15 giây")
+    void testCreateGroupConversation_DuplicateSubmitWithin15Seconds_ReturnsExisting() {
+        CreateGroupConversationRequest request = CreateGroupConversationRequest.builder()
+                .name("Team Sprint 3")
+                .memberIds(List.of(user2Id, user3Id))
+                .build();
+
+        sampleGroupConversation.setCreatedAt(LocalDateTime.now().minusSeconds(2));
+        ConversationMember m1 = ConversationMember.builder()
+                .conversationId(sampleGroupConversation.getId())
+                .userId(user1Id)
+                .role(MemberRole.ADMIN)
+                .build();
+        ConversationMember m2 = ConversationMember.builder()
+                .conversationId(sampleGroupConversation.getId())
+                .userId(user2Id)
+                .role(MemberRole.MEMBER)
+                .build();
+        ConversationMember m3 = ConversationMember.builder()
+                .conversationId(sampleGroupConversation.getId())
+                .userId(user3Id)
+                .role(MemberRole.MEMBER)
+                .build();
+
+        when(userRepository.findById(user1Id)).thenReturn(Optional.of(user1));
+        when(conversationRepository.findConversationsByUserId(user1Id)).thenReturn(List.of(sampleGroupConversation));
+        when(conversationMemberRepository.findByConversationId(sampleGroupConversation.getId()))
+                .thenReturn(List.of(m1, m2, m3));
+        when(userRepository.findAllById(any())).thenReturn(List.of(user1, user2, user3));
+
+        ConversationDto result = chatService.createGroupConversation(user1Id, request);
+
+        assertNotNull(result);
+        assertEquals(sampleGroupConversation.getId(), result.getId());
+        assertEquals("Team Sprint 3", result.getName());
+        assertEquals(3, result.getMemberCount());
+        org.mockito.Mockito.verify(conversationRepository, org.mockito.Mockito.never()).save(any(Conversation.class));
+    }
+
+    @Test
     @DisplayName("Tuần 3: Thêm thành viên mới vào nhóm trò chuyện thành công")
     void testAddMembersToGroup_Success() {
         UUID groupId = sampleGroupConversation.getId();

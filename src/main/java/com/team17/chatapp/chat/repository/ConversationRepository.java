@@ -14,7 +14,7 @@ import java.util.UUID;
 @Repository
 public interface ConversationRepository extends JpaRepository<Conversation, UUID> {
 
-    @Query("SELECT c FROM Conversation c JOIN ConversationMember cm ON c.id = cm.conversationId " +
+    @Query("SELECT DISTINCT c FROM Conversation c JOIN ConversationMember cm ON c.id = cm.conversationId " +
            "WHERE cm.userId = :userId " +
            "ORDER BY COALESCE(c.lastMessageAt, c.createdAt) DESC")
     List<Conversation> findConversationsByUserId(@Param("userId") UUID userId);
