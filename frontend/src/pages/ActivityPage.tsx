@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AtSign, Bell, Check, CheckCheck, UserCheck, UserMinus, UserPlus, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { resolveFileUrl } from '../config/runtimeConfig'
 import { useNotifications } from '../context/NotificationContext'
 import { friendService } from '../services/friendService'
+import { notificationService } from '../services/notificationService'
 import type { AppNotification } from '../types/notification'
 
 type ActivityFilter = 'ALL' | 'UNREAD' | 'FRIEND' | 'MENTION'
@@ -31,39 +32,50 @@ export function ActivityPage() {
   const {
     notifications,
     unreadCount,
-    isLoading,
     refreshNotifications,
     markAsRead,
     markAllAsRead,
     setNotificationActionStatus,
   } = useNotifications()
   const [filter, setFilter] = useState<ActivityFilter>('ALL')
+  const [activityItems, setActivityItems] = useState<AppNotification[]>([])
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(10)
+  const [totalPages, setTotalPages] = useState(0)
+  const [isLoading, setIsLoading] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
   const navigate = useNavigate()
 
-  useEffect(() => {
-    void refreshNotifications()
-  }, [refreshNotifications])
+  const loadActivityPage = useCallback(async () => {
+    setIsLoading(true)
+    try {
+      const result = await notificationService.getActivityPage(page, pageSize, filter)
+      setActivityItems(result.content)
+      setPage(result.page)
+      setTotalPages(result.totalPages)
+    } catch {
+      setActivityItems([])
+      setTotalPages(0)
+    } finally {
+      setIsLoading(false)
+    }
+  }, [page, pageSize, filter])
 
-  const filteredNotifications = useMemo(() => {
-    return notifications.filter((item) => {
-      if (filter === 'UNREAD') return !item.read
-      if (filter === 'FRIEND') {
-        return (
-          item.type === 'FRIEND_REQUEST' ||
-          item.type === 'FRIEND_ACCEPTED' ||
-          item.type === 'FRIEND_REMOVED'
-        )
-      }
-      if (filter === 'MENTION') return item.type === 'MENTION'
-      return true
-    })
-  }, [notifications, filter])
+  useEffect(() => {
+    void loadActivityPage()
+  }, [loadActivityPage])
+
+  useEffect(() => {
+    if (page === 0 && notifications.length > 0) void loadActivityPage()
+  }, [notifications.length])
 
   const handleOpenNotification = async (item: AppNotification) => {
     if (!item.read) {
       await markAsRead(item.id)
+      await refreshNotifications()
+      setActivityItems((items) => items.map((entry) => entry.id === item.id ? { ...entry, read: true } : entry))
+      if (filter === 'UNREAD') await loadActivityPage()
     }
     if (item.type === 'MENTION' && item.referenceId) {
       const params = new URLSearchParams({ conversationId: item.referenceId })
@@ -85,11 +97,17 @@ export function ActivityPage() {
       await friendService.acceptRequest(item.referenceId)
       setNotificationActionStatus(item.id, 'ACCEPTED')
       if (!item.read) await markAsRead(item.id)
+      await refreshNotifications()
+      setActivityItems((items) => items.map((entry) => entry.id === item.id
+        ? { ...entry, actionStatus: 'ACCEPTED', read: true }
+        : entry))
+      await loadActivityPage()
       setFeedback(`Đã kết bạn với ${item.actorName}.`)
     } catch (err: any) {
       setFeedback(err?.message || 'Lời mời kết bạn không còn hiệu lực hoặc đã được xử lý.')
       if (!item.read) await markAsRead(item.id)
       await refreshNotifications()
+      await loadActivityPage()
     } finally {
       setBusyId(null)
     }
@@ -104,14 +122,25 @@ export function ActivityPage() {
       await friendService.declineOrCancelRequest(item.referenceId)
       setNotificationActionStatus(item.id, 'DECLINED')
       if (!item.read) await markAsRead(item.id)
+      await refreshNotifications()
+      setActivityItems((items) => items.map((entry) => entry.id === item.id
+        ? { ...entry, actionStatus: 'DECLINED', read: true }
+        : entry))
+      await loadActivityPage()
       setFeedback(`Đã từ chối lời mời của ${item.actorName}.`)
     } catch (err: any) {
       setFeedback(err?.message || 'Lời mời kết bạn không còn hiệu lực hoặc đã được xử lý.')
       if (!item.read) await markAsRead(item.id)
       await refreshNotifications()
+      await loadActivityPage()
     } finally {
       setBusyId(null)
     }
+  }
+
+  const handleMarkAllAsRead = async () => {
+    await markAllAsRead()
+    await loadActivityPage()
   }
 
   const renderBadgeIcon = (item: AppNotification) => {
@@ -153,12 +182,13 @@ export function ActivityPage() {
               {unreadCount}
             </span>
           )}
+
         </div>
 
         {unreadCount > 0 && (
           <button
             type="button"
-            onClick={markAllAsRead}
+            onClick={handleMarkAllAsRead}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--teams-brand)] hover:underline"
           >
             <CheckCheck size={14} />
@@ -179,7 +209,10 @@ export function ActivityPage() {
           <button
             key={tab.key}
             type="button"
-            onClick={() => setFilter(tab.key)}
+            onClick={() => {
+              setPage(0)
+              setFilter(tab.key)
+            }}
             className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
               filter === tab.key
                 ? 'bg-[var(--teams-brand)] text-white'
@@ -199,11 +232,11 @@ export function ActivityPage() {
             </div>
           )}
 
-          {isLoading && notifications.length === 0 ? (
+          {isLoading && activityItems.length === 0 ? (
             <div className="py-16 text-center text-sm text-[var(--teams-text-muted)]">
               Đang tải thông báo...
             </div>
-          ) : filteredNotifications.length === 0 ? (
+          ) : activityItems.length === 0 ? (
             <div className="py-16 text-center">
               <Bell size={28} className="mx-auto mb-2.5 text-[var(--teams-text-muted)] opacity-60" />
               <p className="text-sm font-medium text-[var(--teams-text-secondary)]">
@@ -215,7 +248,7 @@ export function ActivityPage() {
             </div>
           ) : (
             <div className="divide-y divide-[var(--teams-border)] rounded-lg border border-[var(--teams-border)] bg-[var(--teams-surface)] overflow-hidden">
-              {filteredNotifications.map((item) => {
+              {activityItems.map((item) => {
                 const avatarSrc = resolveFileUrl(item.actorAvatarUrl ?? undefined)
                 const reqState = item.actionStatus
                 return (
@@ -299,6 +332,42 @@ export function ActivityPage() {
               })}
             </div>
           )}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--teams-border)] pt-3 text-xs text-[var(--teams-text-secondary)]">
+            <label className="flex items-center gap-2">
+              <span>Hiển thị</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value))
+                  setPage(0)
+                }}
+                className="h-8 rounded-md border border-[var(--teams-border)] bg-[var(--teams-input-bg)] px-2 text-[var(--teams-text-primary)] focus:border-[var(--teams-brand)] focus:outline-none"
+                aria-label="Số hoạt động mỗi trang"
+              >
+                {[3, 10, 20, 50].map((size) => <option key={size} value={size}>{size}</option>)}
+              </select>
+              <span>dòng / trang</span>
+            </label>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.max(0, current - 1))}
+                disabled={page <= 0 || isLoading}
+                className="h-8 rounded-md border border-[var(--teams-border)] px-3 hover:bg-[var(--teams-surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Prev
+              </button>
+              <span>Trang {totalPages === 0 ? 1 : page + 1}/{Math.max(1, totalPages)}</span>
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+                disabled={totalPages === 0 || page >= totalPages - 1 || isLoading}
+                className="h-8 rounded-md border border-[var(--teams-border)] px-3 hover:bg-[var(--teams-surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </section>

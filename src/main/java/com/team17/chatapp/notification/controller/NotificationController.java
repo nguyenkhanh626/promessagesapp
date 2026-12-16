@@ -5,6 +5,7 @@ import com.team17.chatapp.auth.repository.UserRepository;
 import com.team17.chatapp.common.ApiResponse;
 import com.team17.chatapp.exception.AppException;
 import com.team17.chatapp.notification.dto.NotificationDto;
+import com.team17.chatapp.notification.dto.PagedNotificationsDto;
 import com.team17.chatapp.notification.service.NotificationService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -34,6 +36,19 @@ public class NotificationController {
     public ResponseEntity<ApiResponse<List<NotificationDto>>> getMyNotifications(Authentication authentication) {
         User currentUser = getAuthenticatedUser(authentication);
         return ResponseEntity.ok(ApiResponse.success(notificationService.getNotifications(currentUser.getId())));
+    }
+
+    @GetMapping("/activity")
+    public ResponseEntity<ApiResponse<PagedNotificationsDto>> getMyActivity(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "ALL") String filter,
+            Authentication authentication
+    ) {
+        User currentUser = getAuthenticatedUser(authentication);
+        return ResponseEntity.ok(ApiResponse.success(
+                notificationService.getActivityPage(currentUser.getId(), page, size, filter)
+        ));
     }
 
     @GetMapping("/unread-count")

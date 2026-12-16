@@ -2,6 +2,8 @@ package com.team17.chatapp.notification.repository;
 
 import com.team17.chatapp.notification.entity.Notification;
 import com.team17.chatapp.notification.entity.NotificationType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -16,6 +18,12 @@ import java.util.UUID;
 public interface NotificationRepository extends JpaRepository<Notification, UUID> {
 
     List<Notification> findTop50ByRecipientIdOrderByCreatedAtDesc(UUID recipientId);
+
+    Page<Notification> findByRecipientId(UUID recipientId, Pageable pageable);
+
+    Page<Notification> findByRecipientIdAndReadFalse(UUID recipientId, Pageable pageable);
+
+    Page<Notification> findByRecipientIdAndTypeIn(UUID recipientId, List<NotificationType> types, Pageable pageable);
 
     long countByRecipientIdAndReadFalse(UUID recipientId);
 

@@ -7,6 +7,7 @@ import com.team17.chatapp.friend.entity.Friendship;
 import com.team17.chatapp.friend.entity.FriendshipStatus;
 import com.team17.chatapp.friend.repository.FriendshipRepository;
 import com.team17.chatapp.notification.dto.NotificationDto;
+import com.team17.chatapp.notification.dto.PagedNotificationsDto;
 import com.team17.chatapp.notification.entity.Notification;
 import com.team17.chatapp.notification.entity.NotificationType;
 import com.team17.chatapp.notification.repository.NotificationRepository;
@@ -14,6 +15,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -85,6 +91,57 @@ public class NotificationService {
                 .stream()
                 .map(NotificationDto::from)
                 .toList();
+
+        return enrichNotifications(dtos);
+    }
+
+    @Transactional(readOnly = true)
+    public PagedNotificationsDto getActivityPage(UUID recipientId, int page, int size, String filter) {
+        int safeSize = Math.max(1, Math.min(size, 100));
+        Pageable pageable = PageRequest.of(Math.max(0, page), safeSize,
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        String normalizedFilter = filter == null ? "ALL" : filter.trim().toUpperCase();
+        Page<Notification> notificationPage = switch (normalizedFilter) {
+            case "UNREAD" -> notificationRepository.findByRecipientIdAndReadFalse(recipientId, pageable);
+            case "FRIEND" -> notificationRepository.findByRecipientIdAndTypeIn(recipientId, List.of(
+                    NotificationType.FRIEND_REQUEST,
+                    NotificationType.FRIEND_ACCEPTED,
+                    NotificationType.FRIEND_REMOVED
+            ), pageable);
+            case "MENTION" -> notificationRepository.findByRecipientIdAndTypeIn(recipientId,
+                    List.of(NotificationType.MENTION), pageable);
+            default -> notificationRepository.findByRecipientId(recipientId, pageable);
+        };
+        if (notificationPage.getTotalPages() == 0 && page > 0) {
+            notificationPage = new PageImpl<>(List.of(), PageRequest.of(0, safeSize, pageable.getSort()), 0);
+        } else if (notificationPage.getTotalPages() > 0 && notificationPage.getNumber() >= notificationPage.getTotalPages()) {
+            pageable = PageRequest.of(notificationPage.getTotalPages() - 1, safeSize, pageable.getSort());
+            notificationPage = switch (normalizedFilter) {
+                case "UNREAD" -> notificationRepository.findByRecipientIdAndReadFalse(recipientId, pageable);
+                case "FRIEND" -> notificationRepository.findByRecipientIdAndTypeIn(recipientId, List.of(
+                        NotificationType.FRIEND_REQUEST,
+                        NotificationType.FRIEND_ACCEPTED,
+                        NotificationType.FRIEND_REMOVED
+                ), pageable);
+                case "MENTION" -> notificationRepository.findByRecipientIdAndTypeIn(recipientId,
+                        List.of(NotificationType.MENTION), pageable);
+                default -> notificationRepository.findByRecipientId(recipientId, pageable);
+            };
+        }
+        List<NotificationDto> content = notificationPage.getContent().stream()
+                .map(NotificationDto::from)
+                .toList();
+
+        return PagedNotificationsDto.builder()
+                .content(enrichNotifications(content))
+                .page(notificationPage.getNumber())
+                .size(notificationPage.getSize())
+                .totalElements(notificationPage.getTotalElements())
+                .totalPages(notificationPage.getTotalPages())
+                .build();
+    }
+
+    private List<NotificationDto> enrichNotifications(List<NotificationDto> dtos) {
 
         if (friendshipRepository != null) {
             Set<UUID> pendingRefIds = dtos.stream()
