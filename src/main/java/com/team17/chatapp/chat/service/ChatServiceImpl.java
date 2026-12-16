@@ -1461,7 +1461,7 @@ public class ChatServiceImpl implements ChatService {
     @Transactional(readOnly = true)
     public List<UserDto> searchUsers(String query, UUID currentUserId) {
         if (friendshipService != null) {
-            return friendshipService.getFriends(currentUserId, query, null);
+            return friendshipService.getFriends(currentUserId, query, null, 0, 100).getContent();
         }
         List<User> users;
         if (query == null || query.isBlank()) {
