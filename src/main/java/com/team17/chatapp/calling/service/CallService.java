@@ -6,10 +6,14 @@ import com.team17.chatapp.calling.entity.CallSession;
 import com.team17.chatapp.calling.entity.CallStatus;
 import com.team17.chatapp.calling.entity.CallType;
 import com.team17.chatapp.calling.repository.CallParticipantRepository;
+import com.team17.chatapp.calling.repository.CallStatsProjection;
 import com.team17.chatapp.calling.repository.CallSessionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -338,33 +342,85 @@ public class CallService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
+    public Page<CallSession> getCallHistoryPage(
+            String userId, String typeFilter, String statusFilter, String query, int page, int size
+    ) {
+        int safeSize = Math.max(1, Math.min(size, 100));
+        String normalizedType = normalizeCallTypeFilter(typeFilter);
+        String normalizedStatus = normalizeCallStatusFilter(statusFilter);
+        String normalizedQuery = query == null ? "" : query.trim();
+        Pageable pageable = PageRequest.of(Math.max(0, page), safeSize);
+        Page<CallSession> result = callSessionRepository.findCallHistoryPageByUserId(
+                userId, normalizedType, normalizedStatus, normalizedQuery, pageable
+        );
+
+        if (result.getTotalPages() > 0 && result.getNumber() >= result.getTotalPages()) {
+            pageable = PageRequest.of(result.getTotalPages() - 1, safeSize);
+            return callSessionRepository.findCallHistoryPageByUserId(
+                    userId, normalizedType, normalizedStatus, normalizedQuery, pageable
+            );
+        }
+        return result;
+    }
+
+    private String normalizeCallTypeFilter(String typeFilter) {
+        if (typeFilter == null || typeFilter.isBlank()) return "ALL";
+        String normalized = typeFilter.trim().toUpperCase();
+        return switch (normalized) {
+            case "AUDIO", "VIDEO", "GROUP" -> normalized;
+            default -> "ALL";
+        };
+    }
+
+    private String normalizeCallStatusFilter(String statusFilter) {
+        if (statusFilter == null || statusFilter.isBlank()) return "ALL";
+        String normalized = statusFilter.trim().toUpperCase();
+        return switch (normalized) {
+            case "COMPLETED", "MISSED", "REJECTED" -> normalized;
+            default -> "ALL";
+        };
+    }
+
     /**
      * Tổng hợp thống kê cuộc gọi của người dùng
      */
     @Transactional(readOnly = true)
     public CallStatsDto getCallStats(String userId) {
-        List<CallSession> sessions = callSessionRepository.findCallHistoryByUserId(userId);
+        CallStatsProjection stats = callSessionRepository.getCallStatsByUserId(userId);
+        if (stats == null) {
+            return calculateCallStats(callSessionRepository.findCallHistoryByUserId(userId));
+        }
+        return CallStatsDto.builder()
+                .totalCalls(stats.getTotalCalls())
+                .completedCalls(stats.getCompletedCalls())
+                .missedCalls(stats.getMissedCalls())
+                .rejectedCalls(stats.getRejectedCalls())
+                .groupCalls(stats.getGroupCalls())
+                .totalDurationSeconds(stats.getTotalDurationSeconds())
+                .build();
+    }
+
+    private CallStatsDto calculateCallStats(List<CallSession> sessions) {
         long completed = 0;
         long missed = 0;
         long rejected = 0;
         long groupCalls = 0;
         long totalDuration = 0;
 
-        for (CallSession s : sessions) {
-            if (Boolean.TRUE.equals(s.getIsGroup())) {
-                groupCalls++;
-            }
-            if (s.getStatus() == CallStatus.ENDED || s.getStatus() == CallStatus.CONNECTED) {
+        for (CallSession session : sessions) {
+            if (Boolean.TRUE.equals(session.getIsGroup())) groupCalls++;
+            if (session.getStatus() == CallStatus.ENDED || session.getStatus() == CallStatus.CONNECTED) {
                 completed++;
-            } else if (s.getStatus() == CallStatus.MISSED) {
+            } else if (session.getStatus() == CallStatus.MISSED) {
                 missed++;
-            } else if (s.getStatus() == CallStatus.REJECTED
-                    || s.getStatus() == CallStatus.CANCELLED
-                    || s.getStatus() == CallStatus.BUSY) {
+            } else if (session.getStatus() == CallStatus.REJECTED
+                    || session.getStatus() == CallStatus.CANCELLED
+                    || session.getStatus() == CallStatus.BUSY) {
                 rejected++;
             }
-            if (s.getDurationSeconds() != null && s.getDurationSeconds() > 0) {
-                totalDuration += s.getDurationSeconds();
+            if (session.getDurationSeconds() != null && session.getDurationSeconds() > 0) {
+                totalDuration += session.getDurationSeconds();
             }
         }
 

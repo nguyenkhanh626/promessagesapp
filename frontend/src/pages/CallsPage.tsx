@@ -25,29 +25,61 @@ export const CallsPage: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
   const [searchQuery, setSearchQuery] = useState('')
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('')
+  const [currentPage, setCurrentPage] = useState(0)
+  const [pageSize, setPageSize] = useState(10)
+  const [totalPages, setTotalPages] = useState(0)
   const [isLoading, setIsLoading] = useState(false)
 
-  const loadData = useCallback(async () => {
+  const loadHistory = useCallback(async () => {
     if (!user?.id) return
     setIsLoading(true)
     try {
-      const [historyData, statsData] = await Promise.all([
-        callService.getCallHistory(user.id, typeFilter, statusFilter),
-        callService.getCallStats(user.id),
-      ])
-      setHistory(Array.isArray(historyData) ? historyData : [])
-      setStats(statsData)
+      const result = await callService.getCallHistory(
+        user.id,
+        typeFilter,
+        statusFilter,
+        debouncedSearchQuery,
+        currentPage,
+        pageSize
+      )
+      setHistory(result.content)
+      setCurrentPage(result.page)
+      setTotalPages(result.totalPages)
     } catch (err) {
       console.error('Lỗi khi tải lịch sử cuộc gọi:', err)
       setHistory([])
+      setTotalPages(0)
     } finally {
       setIsLoading(false)
     }
-  }, [user?.id, typeFilter, statusFilter])
+  }, [user?.id, typeFilter, statusFilter, debouncedSearchQuery, currentPage, pageSize])
 
   useEffect(() => {
-    loadData()
-  }, [loadData])
+    void loadHistory()
+  }, [loadHistory])
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setCurrentPage(0)
+      setDebouncedSearchQuery(searchQuery)
+    }, 300)
+    return () => window.clearTimeout(timeoutId)
+  }, [searchQuery])
+
+  const loadStats = useCallback(async () => {
+    if (!user?.id) return
+    setStats(await callService.getCallStats(user.id))
+  }, [user?.id])
+
+  useEffect(() => {
+    void loadStats()
+  }, [loadStats])
+
+  const refreshData = useCallback(() => {
+    void loadHistory()
+    void loadStats()
+  }, [loadHistory, loadStats])
 
   const formatDuration = (seconds?: number) => {
     if (!seconds || seconds <= 0) return '00:00'
@@ -128,18 +160,6 @@ export const CallsPage: React.FC = () => {
       isMissedOrFailed,
     }
   }
-
-  const filteredHistory = safeHistory.filter((item) => {
-    if (!item) return false
-    const { displayName, targetId } = getCallMeta(item)
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase()
-      const matchName = displayName.toLowerCase().includes(q)
-      const matchId = targetId ? targetId.toLowerCase().includes(q) : false
-      if (!matchName && !matchId) return false
-    }
-    return true
-  })
 
   const handleQuickCall = (item: CallHistoryItem, callType: 'AUDIO' | 'VIDEO') => {
     const { isGroup, targetId, displayName, avatarUrl } = getCallMeta(item)
@@ -222,7 +242,7 @@ export const CallsPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={loadData}
+          onClick={refreshData}
           disabled={isLoading}
           className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--teams-border)] px-3 text-xs font-medium text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] hover:text-[var(--teams-text-primary)] transition-colors"
         >
@@ -245,7 +265,10 @@ export const CallsPage: React.FC = () => {
             <button
               key={tab.key}
               type="button"
-              onClick={() => setTypeFilter(tab.key)}
+              onClick={() => {
+                setCurrentPage(0)
+                setTypeFilter(tab.key)
+              }}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 typeFilter === tab.key
                   ? 'bg-[var(--teams-brand)] text-white'
@@ -258,7 +281,10 @@ export const CallsPage: React.FC = () => {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+            onChange={(e) => {
+              setCurrentPage(0)
+              setStatusFilter(e.target.value as StatusFilter)
+            }}
             className="ml-1 h-7 rounded-md border border-[var(--teams-border)] bg-[var(--teams-input-bg)] px-2 text-xs text-[var(--teams-text-primary)] focus:border-[var(--teams-brand)] focus:outline-none"
             aria-label="Lọc theo trạng thái cuộc gọi"
           >
@@ -279,11 +305,12 @@ export const CallsPage: React.FC = () => {
             className="h-8 w-full rounded-md border border-[var(--teams-border)] bg-[var(--teams-input-bg)] pl-8 pr-3 text-xs text-[var(--teams-text-primary)] placeholder-[var(--teams-text-muted)] focus:border-[var(--teams-brand)] focus:outline-none"
           />
         </div>
+
       </div>
 
       {/* Danh sách các cuộc gọi */}
       <div className="flex-1 overflow-y-auto px-6 py-4">
-        {filteredHistory.length === 0 ? (
+        {safeHistory.length === 0 ? (
           <div className="py-16 text-center">
             <Phone size={28} className="mx-auto mb-2.5 text-[var(--teams-text-muted)] opacity-60" />
             <p className="text-sm font-medium text-[var(--teams-text-secondary)]">
@@ -295,7 +322,7 @@ export const CallsPage: React.FC = () => {
           </div>
         ) : (
           <div className="mx-auto max-w-3xl divide-y divide-[var(--teams-border)] rounded-lg border border-[var(--teams-border)] bg-[var(--teams-surface)] overflow-hidden">
-            {filteredHistory.map((item) => {
+            {safeHistory.map((item) => {
               const { isGroup, isCaller, displayName, avatarUrl, isMissedOrFailed } = getCallMeta(item)
               const statusBadge = getStatusLabel(item, isCaller)
 
@@ -371,6 +398,42 @@ export const CallsPage: React.FC = () => {
             })}
           </div>
         )}
+        <div className="mx-auto mt-3 flex max-w-3xl flex-wrap items-center justify-between gap-3 border-t border-[var(--teams-border)] pt-3 text-xs text-[var(--teams-text-secondary)]">
+          <label className="flex items-center gap-2">
+            <span>Hiển thị</span>
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value))
+                setCurrentPage(0)
+              }}
+              className="h-8 rounded-md border border-[var(--teams-border)] bg-[var(--teams-input-bg)] px-2 text-[var(--teams-text-primary)] focus:border-[var(--teams-brand)] focus:outline-none"
+              aria-label="Số cuộc gọi mỗi trang"
+            >
+              {[3, 10, 20, 50].map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+            <span>dòng / trang</span>
+          </label>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCurrentPage((page) => Math.max(0, page - 1))}
+              disabled={currentPage <= 0 || isLoading}
+              className="h-8 rounded-md border border-[var(--teams-border)] px-3 hover:bg-[var(--teams-surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Prev
+            </button>
+            <span>Trang {totalPages === 0 ? 1 : currentPage + 1}/{Math.max(1, totalPages)}</span>
+            <button
+              type="button"
+              onClick={() => setCurrentPage((page) => Math.min(totalPages - 1, page + 1))}
+              disabled={totalPages === 0 || currentPage >= totalPages - 1 || isLoading}
+              className="h-8 rounded-md border border-[var(--teams-border)] px-3 hover:bg-[var(--teams-surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   )

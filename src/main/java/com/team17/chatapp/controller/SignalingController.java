@@ -3,6 +3,7 @@ package com.team17.chatapp.controller;
 import com.team17.chatapp.auth.entity.User;
 import com.team17.chatapp.auth.repository.UserRepository;
 import com.team17.chatapp.calling.dto.CallHistoryDto;
+import com.team17.chatapp.calling.dto.PagedCallHistoryDto;
 import com.team17.chatapp.calling.dto.CallStatsDto;
 import com.team17.chatapp.calling.dto.IceServerDto;
 import com.team17.chatapp.calling.entity.CallSession;
@@ -22,6 +23,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.handler.annotation.MessageMapping;
@@ -605,14 +607,20 @@ public class SignalingController {
      */
     @ResponseBody
     @GetMapping("/api/call/history/{userId}")
-    public ResponseEntity<ApiResponse<List<CallHistoryDto>>> getCallHistory(
+    public ResponseEntity<ApiResponse<PagedCallHistoryDto>> getCallHistory(
             @PathVariable String userId,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
             Principal principal) {
         assertSelfAccess(principal, userId);
         String currentUserIdStr = resolveToUserId(principal.getName());
-        List<CallSession> history = callService.getCallHistoryFiltered(currentUserIdStr, type, status);
+        Page<CallSession> historyPage = callService.getCallHistoryPage(
+                currentUserIdStr, type, status, q, page, size
+        );
+        List<CallSession> history = historyPage.getContent();
 
         Set<UUID> userUuids = new HashSet<>();
         Set<String> emails = new HashSet<>();
@@ -681,7 +689,14 @@ public class SignalingController {
                     .build();
         }).collect(Collectors.toList());
 
-        return ResponseEntity.ok(ApiResponse.success(dtoList));
+        PagedCallHistoryDto response = PagedCallHistoryDto.builder()
+                .content(dtoList)
+                .page(historyPage.getNumber())
+                .size(historyPage.getSize())
+                .totalElements(historyPage.getTotalElements())
+                .totalPages(historyPage.getTotalPages())
+                .build();
+        return ResponseEntity.ok(ApiResponse.success(response));
     }
 
     private String requireAuthenticatedPrincipalName(Principal principal) {

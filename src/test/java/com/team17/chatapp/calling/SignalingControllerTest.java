@@ -417,7 +417,7 @@ class SignalingControllerTest {
 
         AppException historyEx = assertThrows(
                 AppException.class,
-                () -> signalingController.getCallHistory("other-user", null, null, principal)
+                () -> signalingController.getCallHistory("other-user", null, null, "", 0, 10, principal)
         );
         assertEquals(HttpStatus.FORBIDDEN, historyEx.getStatus());
     }
