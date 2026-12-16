@@ -1,12 +1,12 @@
 package com.team17.chatapp.friend.controller;
 
-import com.team17.chatapp.auth.dto.UserDto;
 import com.team17.chatapp.auth.entity.User;
 import com.team17.chatapp.auth.entity.UserStatus;
 import com.team17.chatapp.auth.repository.UserRepository;
 import com.team17.chatapp.common.ApiResponse;
 import com.team17.chatapp.exception.AppException;
 import com.team17.chatapp.friend.dto.FriendRequestDto;
+import com.team17.chatapp.friend.dto.PagedFriendsDto;
 import com.team17.chatapp.friend.dto.SendFriendRequestPayload;
 import com.team17.chatapp.friend.dto.UserLookupDto;
 import com.team17.chatapp.friend.service.FriendshipService;
@@ -53,13 +53,17 @@ public class FriendController {
 
     @GetMapping
     @Operation(summary = "Lấy danh sách bạn bè đã kết nối")
-    public ResponseEntity<ApiResponse<List<UserDto>>> getMyFriends(
+    public ResponseEntity<ApiResponse<PagedFriendsDto>> getMyFriends(
             @RequestParam(value = "q", required = false) String query,
             @RequestParam(value = "status", required = false) UserStatus status,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "10") int size,
             Authentication authentication
     ) {
         User currentUser = getAuthenticatedUser(authentication);
-        List<UserDto> friends = friendshipService.getFriends(currentUser.getId(), query, status);
+        PagedFriendsDto friends = friendshipService.getFriends(
+                currentUser.getId(), query, status, Math.max(0, page), Math.max(1, Math.min(size, 100))
+        );
         return ResponseEntity.ok(ApiResponse.success(friends));
     }
 

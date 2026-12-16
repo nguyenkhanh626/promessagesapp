@@ -4,12 +4,35 @@ import type { UserPresenceStatus } from '../types/chat'
 import type { FriendRequestItem, UserLookupResult } from '../types/friend'
 
 export const friendService = {
-  async getFriends(query: string = '', status?: UserPresenceStatus): Promise<User[]> {
+  async getFriendsPage(
+    query: string = '',
+    status?: UserPresenceStatus,
+    page = 0,
+    size = 10
+  ): Promise<{ content: User[]; page: number; size: number; totalElements: number; totalPages: number }> {
     const params = new URLSearchParams()
     if (query) params.set('q', query)
     if (status) params.set('status', status)
-    const response = await apiClient.get<ApiResponse<User[]>>(`/friends?${params.toString()}`)
+    params.set('page', String(page))
+    params.set('size', String(size))
+    const response = await apiClient.get<ApiResponse<{
+      content: User[]
+      page: number
+      size: number
+      totalElements: number
+      totalPages: number
+    }>>(`/friends?${params.toString()}`)
     return response.data.data
+  },
+
+  async getFriends(query: string = '', status?: UserPresenceStatus): Promise<User[]> {
+    const firstPage = await this.getFriendsPage(query, status, 0, 100)
+    const remainingPages = await Promise.all(
+      Array.from({ length: Math.max(0, firstPage.totalPages - 1) }, (_, index) =>
+        this.getFriendsPage(query, status, index + 1, firstPage.size)
+      )
+    )
+    return [firstPage, ...remainingPages].flatMap((page) => page.content)
   },
 
   async lookupByInviteCode(code: string): Promise<UserLookupResult> {

@@ -8,6 +8,7 @@ import com.team17.chatapp.chat.service.PresenceService;
 import com.team17.chatapp.exception.AppException;
 import com.team17.chatapp.friend.dto.FriendRealtimeEventDto;
 import com.team17.chatapp.friend.dto.FriendRequestDto;
+import com.team17.chatapp.friend.dto.PagedFriendsDto;
 import com.team17.chatapp.friend.dto.RelationStatus;
 import com.team17.chatapp.friend.dto.SendFriendRequestPayload;
 import com.team17.chatapp.friend.dto.UserLookupDto;
@@ -341,10 +342,16 @@ public class FriendshipServiceImpl implements FriendshipService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<UserDto> getFriends(UUID currentUserId, String query, UserStatus statusFilter) {
+    public PagedFriendsDto getFriends(UUID currentUserId, String query, UserStatus statusFilter, int page, int size) {
         List<Friendship> accepted = friendshipRepository.findAllByUserIdAndStatus(currentUserId, FriendshipStatus.ACCEPTED);
         if (accepted.isEmpty()) {
-            return List.of();
+            return PagedFriendsDto.builder()
+                    .content(List.of())
+                    .page(0)
+                    .size(size)
+                    .totalElements(0)
+                    .totalPages(0)
+                    .build();
         }
 
         Set<UUID> friendIds = accepted.stream()
@@ -353,7 +360,7 @@ public class FriendshipServiceImpl implements FriendshipService {
 
         String normalizedQ = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
 
-        return userRepository.findAllById(friendIds).stream()
+        List<UserDto> filteredFriends = userRepository.findAllById(friendIds).stream()
                 .map(this::toUserDtoWithLivePresence)
                 .filter(dto -> {
                     if (normalizedQ.isEmpty()) return true;
@@ -364,7 +371,21 @@ public class FriendshipServiceImpl implements FriendshipService {
                 .filter(dto -> statusFilter == null || dto.getStatus() == statusFilter)
                 .sorted(Comparator.comparing((UserDto dto) -> dto.getStatus() == UserStatus.OFFLINE)
                         .thenComparing(dto -> dto.getDisplayName() != null ? dto.getDisplayName() : ""))
-                .collect(Collectors.toList());
+                .toList();
+
+        int totalElements = filteredFriends.size();
+        int totalPages = totalElements == 0 ? 0 : (int) Math.ceil((double) totalElements / size);
+        int safePage = totalPages == 0 ? 0 : Math.min(page, totalPages - 1);
+        int fromIndex = Math.min(safePage * size, totalElements);
+        int toIndex = Math.min(fromIndex + size, totalElements);
+
+        return PagedFriendsDto.builder()
+                .content(filteredFriends.subList(fromIndex, toIndex))
+                .page(safePage)
+                .size(size)
+                .totalElements(totalElements)
+                .totalPages(totalPages)
+                .build();
     }
 
     @Override

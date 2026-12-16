@@ -48,6 +48,10 @@ export function FriendsPage() {
   const [friendQuery, setFriendQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | UserPresenceStatus>('ALL')
   const [isLoadingFriends, setIsLoadingFriends] = useState(false)
+  const [friendPage, setFriendPage] = useState(0)
+  const [friendPageSize, setFriendPageSize] = useState(10)
+  const [friendTotalElements, setFriendTotalElements] = useState(0)
+  const [friendTotalPages, setFriendTotalPages] = useState(0)
 
   const [busyId, setBusyId] = useState<string | null>(null)
   const [pendingUnfriend, setPendingUnfriend] = useState<User | null>(null)
@@ -105,17 +109,24 @@ export function FriendsPage() {
   const loadFriends = useCallback(async () => {
     setIsLoadingFriends(true)
     try {
-      const list = await friendService.getFriends(
+      const result = await friendService.getFriendsPage(
         friendQuery.trim(),
-        statusFilter === 'ALL' ? undefined : statusFilter
+        statusFilter === 'ALL' ? undefined : statusFilter,
+        friendPage,
+        friendPageSize
       )
-      setFriends(list)
+      setFriends(result.content)
+      setFriendPage(result.page)
+      setFriendTotalElements(result.totalElements)
+      setFriendTotalPages(result.totalPages)
     } catch {
       setFriends([])
+      setFriendTotalElements(0)
+      setFriendTotalPages(0)
     } finally {
       setIsLoadingFriends(false)
     }
-  }, [friendQuery, statusFilter])
+  }, [friendQuery, statusFilter, friendPage, friendPageSize])
 
   useEffect(() => {
     loadFriends()
@@ -364,7 +375,7 @@ export function FriendsPage() {
                 : 'text-[var(--teams-text-secondary)] hover:bg-[var(--teams-surface-hover)] hover:text-[var(--teams-text-primary)]'
             }`}
           >
-            Danh sách ({friends.length})
+            Danh sách ({friendTotalElements})
           </button>
           <button
             type="button"
@@ -396,7 +407,10 @@ export function FriendsPage() {
                   <input
                     type="text"
                     value={friendQuery}
-                    onChange={(e) => setFriendQuery(e.target.value)}
+                    onChange={(e) => {
+                      setFriendPage(0)
+                      setFriendQuery(e.target.value)
+                    }}
                     placeholder="Tìm bạn bè theo tên hoặc email..."
                     className="h-9 w-full rounded-md border border-[var(--teams-border)] bg-[var(--teams-input-bg)] pl-8 pr-3 text-xs text-[var(--teams-text-primary)] placeholder-[var(--teams-text-muted)] focus:border-[var(--teams-brand)] focus:outline-none"
                   />
@@ -414,7 +428,10 @@ export function FriendsPage() {
                     <button
                       key={st.key}
                       type="button"
-                      onClick={() => setStatusFilter(st.key)}
+                      onClick={() => {
+                        setFriendPage(0)
+                        setStatusFilter(st.key)
+                      }}
                       className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                         statusFilter === st.key
                           ? 'bg-[var(--teams-brand)] text-white'
@@ -500,6 +517,42 @@ export function FriendsPage() {
                   })}
                 </div>
               )}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--teams-border)] pt-3 text-xs text-[var(--teams-text-secondary)]">
+                <label className="flex items-center gap-2">
+                  <span>Hiển thị</span>
+                  <select
+                    value={friendPageSize}
+                    onChange={(e) => {
+                      setFriendPageSize(Number(e.target.value))
+                      setFriendPage(0)
+                    }}
+                    className="h-8 rounded-md border border-[var(--teams-border)] bg-[var(--teams-input-bg)] px-2 text-[var(--teams-text-primary)] focus:border-[var(--teams-brand)] focus:outline-none"
+                    aria-label="Số bạn bè mỗi trang"
+                  >
+                    {[10, 20, 50].map((size) => <option key={size} value={size}>{size}</option>)}
+                  </select>
+                  <span>dòng / trang</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFriendPage((page) => Math.max(0, page - 1))}
+                    disabled={friendPage <= 0 || isLoadingFriends}
+                    className="h-8 rounded-md border border-[var(--teams-border)] px-3 hover:bg-[var(--teams-surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Prev
+                  </button>
+                  <span>Trang {friendTotalPages === 0 ? 1 : friendPage + 1}/{Math.max(1, friendTotalPages)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setFriendPage((page) => Math.min(friendTotalPages - 1, page + 1))}
+                    disabled={friendTotalPages === 0 || friendPage >= friendTotalPages - 1 || isLoadingFriends}
+                    className="h-8 rounded-md border border-[var(--teams-border)] px-3 hover:bg-[var(--teams-surface-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
             </>
           )}
 

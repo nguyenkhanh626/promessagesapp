@@ -1,9 +1,9 @@
 package com.team17.chatapp.friend.service;
 
-import com.team17.chatapp.auth.dto.UserDto;
 import com.team17.chatapp.auth.entity.User;
 import com.team17.chatapp.auth.entity.UserStatus;
 import com.team17.chatapp.friend.dto.FriendRequestDto;
+import com.team17.chatapp.friend.dto.PagedFriendsDto;
 import com.team17.chatapp.friend.dto.SendFriendRequestPayload;
 import com.team17.chatapp.friend.dto.UserLookupDto;
 
@@ -26,7 +26,7 @@ public interface FriendshipService {
 
     void removeFriend(UUID currentUserId, UUID friendUserId);
 
-    List<UserDto> getFriends(UUID currentUserId, String query, UserStatus statusFilter);
+    PagedFriendsDto getFriends(UUID currentUserId, String query, UserStatus statusFilter, int page, int size);
 
     List<FriendRequestDto> getIncomingRequests(UUID currentUserId);
 
