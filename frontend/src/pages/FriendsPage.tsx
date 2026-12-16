@@ -529,7 +529,7 @@ export function FriendsPage() {
                     className="h-8 rounded-md border border-[var(--teams-border)] bg-[var(--teams-input-bg)] px-2 text-[var(--teams-text-primary)] focus:border-[var(--teams-brand)] focus:outline-none"
                     aria-label="Số bạn bè mỗi trang"
                   >
-                    {[10, 20, 50].map((size) => <option key={size} value={size}>{size}</option>)}
+                    {[3, 10, 20, 50].map((size) => <option key={size} value={size}>{size}</option>)}
                   </select>
                   <span>dòng / trang</span>
                 </label>
